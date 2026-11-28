@@ -250,9 +250,10 @@ let demoOllamaVersion = process.argv.some((a) => a.startsWith('--demo-ollama-ver
 
 // --demo-python-version=<text>: the Python version line the demo prerequisite
 // check reports (default: at the floor). Installing Python in the demo resets it.
+const DEMO_PYTHON_AT_FLOOR = `Python ${PYTHON_MIN_VERSION}.0 (demo)`
 let demoPythonVersion = process.argv.some((a) => a.startsWith('--demo-python-version='))
   ? demoArg('demo-python-version') || ''
-  : `Python ${PYTHON_MIN_VERSION}.0 (demo)`
+  : DEMO_PYTHON_AT_FLOOR
 
 // Log channels that carry child-process or status text to the renderer.
 const LOG_CHANNELS = new Set([
@@ -1515,7 +1516,9 @@ function cloudContext() {
   return { oneDriveRoots, knownFolders }
 }
 
-ipcMain.handle('check-cloud-path', (_e, { vaultPath }) => isCloudSyncedPath(vaultPath, cloudContext()))
+// Neither the env nor the known folders change while the app runs.
+let cloudCtx = null
+ipcMain.handle('check-cloud-path', (_e, { vaultPath }) => isCloudSyncedPath(vaultPath, (cloudCtx ??= cloudContext())))
 
 ipcMain.handle('get-default-vault', () => {
   return process.platform === 'win32'
@@ -1663,7 +1666,7 @@ if (DEMO_MODE) {
   ipcMain.handle('install-prerequisite', async (_e, { name }) => {
     await sleep(1500)
     sendLog('prereq-install-progress', { name, text: `Installing ${name}... done (demo)\n` })
-    if (name === 'python') demoPythonVersion = `Python ${PYTHON_MIN_VERSION}.0 (demo)`
+    if (name === 'python') demoPythonVersion = DEMO_PYTHON_AT_FLOOR
     return { ok: true, needsRestart: name === 'docker' }
   })
 
