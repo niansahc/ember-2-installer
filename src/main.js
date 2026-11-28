@@ -20,6 +20,8 @@ const { API_PKILL_PATTERN, apiSpawnSpec } = require('./lib/api-launch')
 const { releaseTag, rowInstalled } = require('./lib/release-pin')
 const { releaseFromResponse } = require('./lib/github-release')
 const { OLLAMA_MIN_VERSION, meetsOllamaFloor, parseOllamaVersion, ollamaFloorRefusal, pullBehindFloor } = require('./lib/ollama-version')
+const { PYTHON_MIN_VERSION, withPythonFloor } = require('./lib/python-version')
+const { isCloudSyncedPath } = require('./lib/cloud-folder')
 const { moveToTag } = require('./exec/move-to-tag')
 const { freshInstall } = require('./exec/fresh-install')
 const { uiUpdateAction, backendUpdateAction, logStays } = require('./exec/pin-action')
@@ -245,6 +247,13 @@ const DEMO_UPDATE_ALL = demoArg('demo-update-all')
 let demoOllamaVersion = process.argv.some((a) => a.startsWith('--demo-ollama-version='))
   ? demoArg('demo-ollama-version') || ''
   : `ollama version is ${OLLAMA_MIN_VERSION} (demo)`
+
+// --demo-python-version=<text>: the Python version line the demo prerequisite
+// check reports (default: at the floor). Installing Python in the demo resets it.
+const DEMO_PYTHON_AT_FLOOR = `Python ${PYTHON_MIN_VERSION}.0 (demo)`
+let demoPythonVersion = process.argv.some((a) => a.startsWith('--demo-python-version='))
+  ? demoArg('demo-python-version') || ''
+  : DEMO_PYTHON_AT_FLOOR
 
 // Log channels that carry child-process or status text to the renderer.
 const LOG_CHANNELS = new Set([
@@ -514,7 +523,7 @@ ipcMain.handle('check-prerequisites', async () => {
 
   const checks = {
     docker: await probe(['docker', '--version']),
-    python,
+    python: withPythonFloor(python),
     ollama: withOllamaFloor(await probe(['ollama', '--version'])),
     git: await probe(['git', '--version']),
     node: await probe(['node', '--version']),
@@ -1494,6 +1503,23 @@ ipcMain.handle('open-url', (_e, url) => {
 // destination, the Serve HTTPS name if Serve is up, otherwise the local API.
 ipcMain.handle('open-ember', () => openExternalSafe(emberUrl()))
 
+// The OneDrive roots and the OS's Documents/Desktop/Pictures (Electron resolves
+// these through the known-folder API, so a OneDrive redirect shows here).
+function cloudContext() {
+  const knownFolders = []
+  for (const name of ['documents', 'desktop', 'pictures']) {
+    try {
+      knownFolders.push(app.getPath(name))
+    } catch {}
+  }
+  const oneDriveRoots = [process.env.OneDrive, process.env.OneDriveConsumer, process.env.OneDriveCommercial].filter(Boolean)
+  return { oneDriveRoots, knownFolders }
+}
+
+// Neither the env nor the known folders change while the app runs.
+let cloudCtx = null
+ipcMain.handle('check-cloud-path', (_e, { vaultPath }) => isCloudSyncedPath(vaultPath, (cloudCtx ??= cloudContext())))
+
 ipcMain.handle('get-default-vault', () => {
   return process.platform === 'win32'
     ? 'C:\\EmberVault'
@@ -1619,7 +1645,7 @@ if (DEMO_MODE) {
   ipcMain.removeHandler('check-prerequisites')
   ipcMain.handle('check-prerequisites', async () => ({
     docker: { ok: true, version: 'Docker version 27.5.1 (demo)' },
-    python: { ok: true, version: 'Python 3.12.0 (demo)' },
+    python: withPythonFloor({ ok: true, version: demoPythonVersion }),
     ollama: withOllamaFloor({ ok: true, version: demoOllamaVersion }),
     git: { ok: true, version: 'git version 2.47.0 (demo)' },
     node: { ok: true, version: 'v24.14.0 (demo)' },
@@ -1640,6 +1666,7 @@ if (DEMO_MODE) {
   ipcMain.handle('install-prerequisite', async (_e, { name }) => {
     await sleep(1500)
     sendLog('prereq-install-progress', { name, text: `Installing ${name}... done (demo)\n` })
+    if (name === 'python') demoPythonVersion = DEMO_PYTHON_AT_FLOOR
     return { ok: true, needsRestart: name === 'docker' }
   })
 

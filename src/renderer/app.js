@@ -87,14 +87,14 @@ let currentPlatform = 'win32'
 
 const INSTALL_HINTS = {
   darwin: {
-    python: 'Install via Homebrew: brew install python3',
+    python: 'Install via Homebrew: brew install python@3.12',
     ollama: 'Install from ollama.com or run: brew install ollama',
     docker: 'Install Docker Desktop from docker.com',
     git: 'Install Xcode Command Line Tools: xcode-select --install',
     node: 'Install via Homebrew: brew install node',
   },
   linux: {
-    python: 'Install via your package manager (e.g. apt install python3)',
+    python: 'Install Python 3.12 or later via your package manager',
     ollama: 'Install from ollama.com/download/linux',
     docker: 'Install Docker Engine: docs.docker.com/engine/install',
     git: 'Install via your package manager (e.g. apt install git)',
@@ -149,7 +149,24 @@ async function checkPrerequisites() {
 
     if (name === 'ollama') document.getElementById('btn-upgrade-ollama').classList.add('hidden')
 
-    if (result.ok && result.outdated) {
+    if (result.ok && result.outdated && name === 'python') {
+      // Below the Python floor: blocks Next, and goes through the normal install
+      // path (winget installs 3.12 beside the old one).
+      icon.textContent = '❌'
+      allGood = false
+      missingPrereqs.push(name)
+      const min = result.minVersion
+      if (currentPlatform === 'win32' && hasWinget) {
+        version.textContent = result.unreadable
+          ? `Could not read the Python version. Python ${min} or later is required.`
+          : `Python ${result.found} is older than the required ${min}. Install Python ${min} or later, then click Re-check.`
+        if (installBtn) installBtn.classList.remove('hidden')
+      } else {
+        version.textContent = `Python ${min} or later is required. Install it, then click Re-check.`
+        if (installBtn) installBtn.classList.add('hidden')
+      }
+      if (link) link.classList.remove('hidden')
+    } else if (result.ok && result.outdated) {
       // Installed but below the security floor: blocks Next, and is not in
       // missingPrereqs so Install All never upgrades it.
       icon.textContent = '❌'
@@ -616,15 +633,20 @@ async function initVaultPath() {
   const input = document.getElementById('vault-path-input')
   input.placeholder = defaultVault
   state.vaultPath = defaultVault
+  checkCloudPath(defaultVault)
 }
 
-const CLOUD_SYNC_PATTERNS = ['OneDrive', 'Dropbox', 'iCloud', 'Google Drive', 'Box']
-
-function checkCloudPath(vaultPath) {
+// Main decides (segment match plus OneDrive known folders). The sequence number
+// drops a slow answer for a path the user has already typed past.
+let cloudCheckSeq = 0
+async function checkCloudPath(vaultPath) {
+  const seq = ++cloudCheckSeq
   const warning = document.getElementById('vault-cloud-warning')
-  const lowerPath = vaultPath.toLowerCase()
-  const isCloud = CLOUD_SYNC_PATTERNS.some((p) => lowerPath.includes(p.toLowerCase()))
-  warning.classList.toggle('hidden', !isCloud)
+  let isCloud = false
+  try {
+    isCloud = await window.ember.checkCloudPath(vaultPath)
+  } catch {}
+  if (seq === cloudCheckSeq) warning.classList.toggle('hidden', !isCloud)
 }
 
 document.getElementById('btn-pick-vault').addEventListener('click', () => {

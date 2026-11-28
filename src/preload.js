@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('ember', {
 
   pickVaultFolder: () => ipcRenderer.invoke('pick-vault-folder'),
   createVault: (p) => ipcRenderer.invoke('create-vault', p),
+  checkCloudPath: (vaultPath) => ipcRenderer.invoke('check-cloud-path', { vaultPath }),
   getDefaultVault: () => ipcRenderer.invoke('get-default-vault'),
 
   getOllamaModels: () => ipcRenderer.invoke('get-ollama-models'),
