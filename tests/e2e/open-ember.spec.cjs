@@ -104,6 +104,18 @@ test.describe.serial('open-ember and open-url', () => {
     expect(await openedExternal(app)).toEqual([OWN_URL])
   })
 
+  // Serve reset or logged out after setup: open-ember asks Tailscale at click
+  // time. The control (Serve up again) opens the own host from the same state.
+  test('after Serve is reset, openEmber opens the local API; control: Serve up again opens the own host', async () => {
+    await setUpServe(window)
+    await app.evaluate(() => { globalThis.__emberDemoServe.up = false })
+    await openEmber(window)
+    expect(await openedExternal(app)).toEqual(['http://localhost:8000'])
+    await app.evaluate(() => { globalThis.__emberDemoServe.up = true })
+    await openEmber(window)
+    expect(await openedExternal(app)).toEqual(['http://localhost:8000', OWN_URL])
+  })
+
   test('after Serve, openUrl blocks the own host and any other tailnet host', async () => {
     await setUpServe(window)
     await openUrl(window, OWN_URL)
@@ -134,4 +146,25 @@ test.describe.serial('open-ember and open-url', () => {
     await app.evaluate(({ shell }) => { void shell.openExternal('https://github.com/') })
     await expect.poll(() => app.evaluate(() => globalThis.__unhandled.length)).toBe(1)
   })
+})
+
+// An installer restart with Serve already up: nothing was set up in this run,
+// and open-ember still finds the own host. Control: without the seam it opens
+// the local API.
+test.describe('open-ember after an installer restart', () => {
+  for (const [name, extraArgs, expected] of [
+    ['Serve already up opens the own host', ['--demo-serve-up'], [OWN_URL]],
+    ['control: Serve not up opens the local API', [], ['http://localhost:8000']],
+  ]) {
+    test(name, async () => {
+      const { app, window } = await launchApp({ extraArgs })
+      try {
+        await stubOpenExternal(app)
+        await openEmber(window)
+        expect(await openedExternal(app)).toEqual(expected)
+      } finally {
+        await closeApp(app)
+      }
+    })
+  }
 })

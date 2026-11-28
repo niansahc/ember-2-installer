@@ -49,6 +49,30 @@ function tailnetHostFromDnsName(dns) {
   return TAILNET_HOST.test(name) ? name : null
 }
 
+// The host `tailscale serve status --json` reports as proxying the local API
+// (https on 443, any path, to 127.0.0.1:8000 or localhost:8000), validated as a
+// tailnet host. Null when the command failed, nothing is served, or Serve
+// proxies something else.
+const LOCAL_API_PROXY = /^http:\/\/(127\.0\.0\.1|localhost):8000\/?$/
+function parseServeStatus(result) {
+  if (!result || !result.ok) return null
+  let web
+  try {
+    web = JSON.parse(result.stdout).Web
+  } catch {
+    return null
+  }
+  if (!web || typeof web !== 'object') return null
+  for (const [key, site] of Object.entries(web)) {
+    if (!key.endsWith(':443')) continue
+    const handlers = Object.values((site && site.Handlers) || {})
+    if (!handlers.some((h) => h && typeof h.Proxy === 'string' && LOCAL_API_PROXY.test(h.Proxy))) continue
+    const host = tailnetHostFromDnsName(key.slice(0, -4))
+    if (host) return host
+  }
+  return null
+}
+
 // No *.ts.net host is allowed here. The user's own Serve name is opened only by
 // main's open-ember handler, which builds the URL itself.
 function isAllowedExternalUrl(url) {
@@ -68,4 +92,4 @@ function isAllowedExternalUrl(url) {
   return false
 }
 
-module.exports = { ALLOWED_EXTERNAL_HOSTS, isAllowedExternalUrl, parseTailscaleDns, tailnetHostFromDnsName }
+module.exports = { ALLOWED_EXTERNAL_HOSTS, isAllowedExternalUrl, parseServeStatus, parseTailscaleDns, tailnetHostFromDnsName }

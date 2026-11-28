@@ -14,7 +14,7 @@ const { cloneRepo, DEFAULT_BACKEND_REPO_URL } = require('./exec/clone')
 const { run } = require('./exec/run')
 const { readApiKey, uiBuildEnvWithKey } = require('./exec/api-key')
 const { redactSecrets } = require('./lib/redact')
-const { isAllowedExternalUrl, parseTailscaleDns, tailnetHostFromDnsName } = require('./lib/external-url')
+const { isAllowedExternalUrl, parseServeStatus, parseTailscaleDns, tailnetHostFromDnsName } = require('./lib/external-url')
 const { downloadInstallerUpdate, isManualPlatform, manualResult } = require('./lib/installer-update')
 const { API_PKILL_PATTERN, apiSpawnSpec } = require('./lib/api-launch')
 const { releaseTag, rowInstalled } = require('./lib/release-pin')
@@ -45,26 +45,22 @@ const EMBER_VERSION = displayVersion(EMBER_TAG)
 const exclusive = createExclusive()
 const locked = (label, handler) => (...args) => exclusive(label, () => handler(...args))
 
-// The user's own Tailscale Serve name, Self.DNSName as get-tailscale-dns last
-// read it. Set only by that handler (real or demo), through rememberTailnetHost,
-// never from the renderer. Null until read, or after a read that failed: every
-// open-ember then falls back to the local API. No *.ts.net URL is on the
-// external allowlist: open-ember is the only way the app opens the tailnet name.
-let tailnetHost = null
-// True once run-tailscale-serve last succeeded, so open-ember does not open a
-// name nothing serves.
-let serveReady = false
-// Returns the validated host, so the renderer shows a name only when open-ember
-// would open it (a DNSName outside <machine>.<tailnet>.ts.net reads as not set up).
-const rememberTailnetHost = (dns) => {
-  tailnetHost = tailnetHostFromDnsName(dns)
-  return tailnetHost
-}
+// get-tailscale-dns returns the validated host, so the renderer shows a name
+// only when open-ember would open it (a DNSName outside <machine>.<tailnet>.ts.net
+// reads as not set up). open-ember never takes a host from the renderer.
+const rememberTailnetHost = (dns) => tailnetHostFromDnsName(dns)
 // A launch failure is logged, not left as an unhandled rejection in main.
 const openExternalSafe = (url) => shell.openExternal(url).catch((e) => {
   console.warn(`[open-external] Could not open ${url}: ${e.message}`)
 })
-const emberUrl = () => (serveReady && tailnetHost ? `https://${tailnetHost}` : 'http://localhost:8000')
+// Asked of Tailscale at click time, so a Serve reset or logged out since setup
+// is not opened, and one already up after an installer restart is. Replaced in
+// demo mode.
+let probeServeHost = async () => parseServeStatus(await run('tailscale', ['serve', 'status', '--json']))
+const emberUrl = async () => {
+  const host = await probeServeHost()
+  return host ? `https://${host}` : 'http://localhost:8000'
+}
 
 // Backend actions (backendUpdateAction in src/exec/pin-action.js) that an
 // update acts on: 'update' moves the clone and then runs the setup, 'finish'
@@ -1501,7 +1497,7 @@ ipcMain.handle('open-url', (_e, url) => {
 
 // The Done screen's Open Ember button. Takes no argument: main picks the
 // destination, the Serve HTTPS name if Serve is up, otherwise the local API.
-ipcMain.handle('open-ember', () => openExternalSafe(emberUrl()))
+ipcMain.handle('open-ember', async () => openExternalSafe(await emberUrl()))
 
 // The OneDrive roots and the OS's Documents/Desktop/Pictures (Electron resolves
 // these through the known-folder API, so a OneDrive redirect shows here).
@@ -1610,7 +1606,6 @@ ipcMain.handle('run-tailscale-serve', async () => {
   const r = await run('tailscale', ['serve', '--bg', '--https=443', 'http://127.0.0.1:8000'], {
     onData: (chunk) => (out += chunk),
   })
-  serveReady = r.error === null && r.ok
   if (r.error !== null) return { ok: false, output: r.error }
   return { ok: r.ok, output: out.trim() }
 })
@@ -1918,10 +1913,15 @@ if (DEMO_MODE) {
   // Test seam: --demo-tailnet-dns=<name> sets the DNSName the demo Tailscale reports.
   const DEMO_TAILNET_HOST = demoArg('demo-tailnet-dns') || 'ember.example.ts.net'
 
+  // Test seams: --demo-serve-up starts with Serve already up (an installer
+  // restart); a test sets globalThis.__emberDemoServe.up = false to reset Serve.
+  const demoServe = () => (globalThis.__emberDemoServe ||= { up: process.argv.includes('--demo-serve-up') })
+  probeServeHost = async () => (demoServe().up ? tailnetHostFromDnsName(DEMO_TAILNET_HOST) : null)
+
   ipcMain.removeHandler('run-tailscale-serve')
   ipcMain.handle('run-tailscale-serve', async () => {
     await sleep(1000)
-    serveReady = true
+    demoServe().up = true
     return { ok: true, output: `Available at https://${DEMO_TAILNET_HOST}` }
   })
 

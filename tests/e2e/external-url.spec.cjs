@@ -6,7 +6,7 @@ const { test, expect } = require('@playwright/test')
 const fs = require('fs')
 const path = require('path')
 const {
-  ALLOWED_EXTERNAL_HOSTS, isAllowedExternalUrl, parseTailscaleDns, tailnetHostFromDnsName,
+  ALLOWED_EXTERNAL_HOSTS, isAllowedExternalUrl, parseServeStatus, parseTailscaleDns, tailnetHostFromDnsName,
 } = require('../../src/lib/external-url')
 
 // The user's own Serve name (synthetic, as in the demo handler).
