@@ -15,6 +15,7 @@ const { run } = require('./exec/run')
 const { readApiKey, uiBuildEnvWithKey } = require('./exec/api-key')
 const { redactSecrets } = require('./lib/redact')
 const { isAllowedExternalUrl, parseServeStatus, parseTailscaleDns, tailnetHostFromDnsName } = require('./lib/external-url')
+const { EventEmitter } = require('events')
 const { downloadInstallerUpdate, isManualPlatform, manualResult } = require('./lib/installer-update')
 const { API_PKILL_PATTERN, apiSpawnSpec } = require('./lib/api-launch')
 const { releaseTag, rowInstalled } = require('./lib/release-pin')
@@ -205,8 +206,10 @@ const DEMO_MODE = !IS_PACKAGED && !HAS_REAL_FLAG
 // Opt-in: demo mode pretends updates exist so the update screen can be inspected.
 const HAS_DEMO_UPDATES_FLAG = process.argv.includes('--demo-updates')
 // Opt-in with --demo-updates: Update All also downloads the installer update.
-// --demo-installer-update=manual makes the download return a manual result.
+// --demo-installer-update=manual makes the download return a manual result;
+// =stall makes it stop reporting progress, so the stall limit gives up on it.
 const DEMO_INSTALLER_UPDATE = process.argv.includes('--demo-installer-update=manual') ? 'manual'
+  : process.argv.includes('--demo-installer-update=stall') ? 'stall'
   : process.argv.includes('--demo-installer-update') ? 'download'
   : null
 // Test seam (issue #12): --demo-fail=<channel>[,<channel>] forces the named IPC
@@ -1881,6 +1884,17 @@ if (DEMO_MODE) {
   ipcMain.handle('download-installer-update', async () => {
     if (DEMO_INSTALLER_UPDATE === 'manual') {
       return manualResult('On this platform, download the latest installer from the GitHub Releases page. (demo)')
+    }
+    if (DEMO_INSTALLER_UPDATE === 'stall') {
+      // The real stall logic against an updater that reports 10% and goes quiet.
+      const updater = new EventEmitter()
+      updater.checkForUpdates = async () => ({ isUpdateAvailable: true })
+      updater.downloadUpdate = () => {
+        updater.emit('download-progress', { percent: 10 })
+        mainWindow?.webContents.send('installer-download-progress', { percent: 10 })
+        return new Promise(() => {})
+      }
+      return downloadInstallerUpdate(updater, 'win32', { stallMs: 1500 })
     }
     for (const percent of [10, 45, 80, 100]) {
       mainWindow?.webContents.send('installer-download-progress', { percent })
