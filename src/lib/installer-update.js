@@ -42,6 +42,30 @@ function isManualPlatform(platform) {
   return Object.hasOwn(MANUAL_PLATFORMS, platform)
 }
 
+async function checkAndDownload(updater) {
+  // null when the app is not packaged: electron-updater skips the check.
+  const result = await updater.checkForUpdates()
+  if (!result || !result.isUpdateAvailable) return manualResult(UNAVAILABLE_MESSAGE)
+  await updater.downloadUpdate()
+  return { ok: true }
+}
+
+// A promise that resolves to the stalled result after stallMs without a
+// download-progress event from the updater (an EventEmitter). stop() clears it.
+function watchStall(updater, stallMs) {
+  let timer = null
+  let arm
+  const promise = new Promise((resolve) => {
+    arm = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => resolve(manualResult(STALLED_MESSAGE)), stallMs)
+    }
+  })
+  arm()
+  updater.on('download-progress', arm)
+  return { promise, stop: () => { clearTimeout(timer); updater.removeListener('download-progress', arm) } }
+}
+
 // Resolves { ok: true } once the update is downloaded (electron-updater then
 // emits update-downloaded), or a manual result. Never rejects, and never
 // returns an updater error: those go to logError only. Gives up with a manual
@@ -54,33 +78,14 @@ async function downloadInstallerUpdate(updater, platform, { logError = console.e
     logError('[installer-update] electron-updater is not available in this build')
     return manualResult(UNAVAILABLE_MESSAGE)
   }
-  let timer = null
-  let onProgress = null
+  const stall = watchStall(updater, stallMs)
   try {
-    return await new Promise((resolve, reject) => {
-      const arm = () => {
-        clearTimeout(timer)
-        timer = setTimeout(() => resolve(manualResult(STALLED_MESSAGE)), stallMs)
-      }
-      arm()
-      if (typeof updater.on === 'function') {
-        onProgress = arm
-        updater.on('download-progress', onProgress)
-      }
-      ;(async () => {
-        // null when the app is not packaged: electron-updater skips the check.
-        const result = await updater.checkForUpdates()
-        if (!result || !result.isUpdateAvailable) return manualResult(UNAVAILABLE_MESSAGE)
-        await updater.downloadUpdate()
-        return { ok: true }
-      })().then(resolve, reject)
-    })
+    return await Promise.race([checkAndDownload(updater), stall.promise])
   } catch (err) {
     logError('[installer-update]', err)
     return manualResult(UNAVAILABLE_CODES.has(err && err.code) ? UNAVAILABLE_MESSAGE : FAILED_MESSAGE)
   } finally {
-    clearTimeout(timer)
-    if (onProgress) updater.removeListener('download-progress', onProgress)
+    stall.stop()
   }
 }
 

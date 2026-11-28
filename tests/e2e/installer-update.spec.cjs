@@ -31,7 +31,7 @@ function fakeUpdater({ available = true, checkError = null, downloadError = null
   const toError = (e) => (e instanceof Error ? e : new Error(e))
   const calls = []
   let checked = false
-  return {
+  return Object.assign(new EventEmitter(), {
     calls,
     async checkForUpdates() {
       calls.push('check')
@@ -45,7 +45,7 @@ function fakeUpdater({ available = true, checkError = null, downloadError = null
       if (downloadError) throw toError(downloadError)
       return ['Ember Setup 9.9.9.exe']
     },
-  }
+  })
 }
 
 test.describe('downloadInstallerUpdate', () => {
@@ -68,7 +68,7 @@ test.describe('downloadInstallerUpdate', () => {
   })
 
   test('unpackaged app (check resolves null): manual result, download never called', async () => {
-    const updater = { calls: [], checkForUpdates: async () => null, downloadUpdate: async () => { updater.calls.push('download') } }
+    const updater = Object.assign(new EventEmitter(), { calls: [], checkForUpdates: async () => null, downloadUpdate: async () => { updater.calls.push('download') } })
     const r = await downloadInstallerUpdate(updater, 'win32')
     expect(r.manual).toBe(true)
     expect(updater.calls).toEqual([])

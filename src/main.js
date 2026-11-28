@@ -46,10 +46,6 @@ const EMBER_VERSION = displayVersion(EMBER_TAG)
 const exclusive = createExclusive()
 const locked = (label, handler) => (...args) => exclusive(label, () => handler(...args))
 
-// get-tailscale-dns returns the validated host, so the renderer shows a name
-// only when open-ember would open it (a DNSName outside <machine>.<tailnet>.ts.net
-// reads as not set up). open-ember never takes a host from the renderer.
-const rememberTailnetHost = (dns) => tailnetHostFromDnsName(dns)
 // A launch failure is logged, not left as an unhandled rejection in main.
 const openExternalSafe = (url) => shell.openExternal(url).catch((e) => {
   console.warn(`[open-external] Could not open ${url}: ${e.message}`)
@@ -1614,7 +1610,9 @@ ipcMain.handle('run-tailscale-serve', async () => {
 })
 
 ipcMain.handle('get-tailscale-dns', async () => {
-  return rememberTailnetHost(parseTailscaleDns(await run('tailscale', ['status', '--json'])))
+  // The validated host, so the renderer shows a name only when open-ember would
+  // open it (a DNSName outside <machine>.<tailnet>.ts.net reads as not set up).
+  return tailnetHostFromDnsName(parseTailscaleDns(await run('tailscale', ['status', '--json'])))
 })
 
 // Demo mode: every IPC handler that touches real infrastructure is replaced
@@ -1942,7 +1940,7 @@ if (DEMO_MODE) {
   ipcMain.removeHandler('get-tailscale-dns')
   ipcMain.handle('get-tailscale-dns', async () => {
     await sleep(300)
-    return rememberTailnetHost(DEMO_TAILNET_HOST)
+    return tailnetHostFromDnsName(DEMO_TAILNET_HOST)
   })
 
   ipcMain.removeHandler('check-ember-update')

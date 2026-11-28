@@ -2240,8 +2240,6 @@ window.ember.onInstallerUpdateAvailable((data) => {
   state.installerUpdateVersion = data.version
 })
 
-// A download that sends no progress for this long has failed. Generous because
-// the updater's own release check runs first and emits no progress.
 // Fixed notice for a rejected download call: no error text from the updater or
 // the IPC layer is shown. A stalled download is a manual result from main.
 const INSTALLER_FAILED_MESSAGE = 'The installer update failed. Download the latest installer from the GitHub Releases page.'
