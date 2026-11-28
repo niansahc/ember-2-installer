@@ -2240,39 +2240,21 @@ window.ember.onInstallerUpdateAvailable((data) => {
   state.installerUpdateVersion = data.version
 })
 
-// A download that sends no progress for this long has failed. Generous because
-// the updater's own release check runs first and emits no progress.
-const INSTALLER_STALL_MS = 60000
-
-// Fixed notices for failures the main process does not report: no error text
-// from the updater or the IPC layer is shown.
-const INSTALLER_STALLED_MESSAGE = 'The installer update stopped making progress. Download the latest installer from the GitHub Releases page.'
+// Fixed notice for a rejected download call: no error text from the updater or
+// the IPC layer is shown. A stalled download is a manual result from main.
 const INSTALLER_FAILED_MESSAGE = 'The installer update failed. Download the latest installer from the GitHub Releases page.'
 
 // Download the installer update. Resolves { ok: true } once the update is
 // downloaded, or a manual result { ok: false, manual: true, message }.
 function downloadInstallerUpdate(onProgress) {
   return new Promise((resolve) => {
-    let timer = null
     const finish = (result) => {
-      clearTimeout(timer)
       window.ember.removeAllListeners('installer-download-progress')
       window.ember.removeAllListeners('installer-update-downloaded')
       resolve(result)
     }
-    const armStallTimer = () => {
-      clearTimeout(timer)
-      timer = setTimeout(
-        () => finish({ ok: false, manual: true, message: INSTALLER_STALLED_MESSAGE }),
-        INSTALLER_STALL_MS,
-      )
-    }
-    window.ember.onInstallerDownloadProgress((data) => {
-      armStallTimer()
-      onProgress(data.percent)
-    })
+    window.ember.onInstallerDownloadProgress((data) => onProgress(data.percent))
     window.ember.onInstallerUpdateDownloaded(() => finish({ ok: true }))
-    armStallTimer()
     window.ember.downloadInstallerUpdate().then(
       finish,
       () => finish({ ok: false, manual: true, message: INSTALLER_FAILED_MESSAGE }),

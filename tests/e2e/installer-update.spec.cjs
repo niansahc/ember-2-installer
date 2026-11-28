@@ -4,11 +4,12 @@
 // "Please check update first" unless a check that found an update ran first.
 
 const { test, expect } = require('@playwright/test')
+const { EventEmitter } = require('events')
 const fs = require('fs')
 const path = require('path')
 const { HttpError, newError } = require('builder-util-runtime')
 const {
-  FAILED_MESSAGE, RELEASES_URL, UNAVAILABLE_MESSAGE, downloadInstallerUpdate, isManualPlatform,
+  FAILED_MESSAGE, RELEASES_URL, STALLED_MESSAGE, UNAVAILABLE_MESSAGE, downloadInstallerUpdate, isManualPlatform,
 } = require('../../src/lib/installer-update')
 
 // The error electron-updater 6.x throws from checkForUpdates when the release has
@@ -30,7 +31,7 @@ function fakeUpdater({ available = true, checkError = null, downloadError = null
   const toError = (e) => (e instanceof Error ? e : new Error(e))
   const calls = []
   let checked = false
-  return {
+  return Object.assign(new EventEmitter(), {
     calls,
     async checkForUpdates() {
       calls.push('check')
@@ -44,7 +45,7 @@ function fakeUpdater({ available = true, checkError = null, downloadError = null
       if (downloadError) throw toError(downloadError)
       return ['Ember Setup 9.9.9.exe']
     },
-  }
+  })
 }
 
 test.describe('downloadInstallerUpdate', () => {
@@ -67,7 +68,7 @@ test.describe('downloadInstallerUpdate', () => {
   })
 
   test('unpackaged app (check resolves null): manual result, download never called', async () => {
-    const updater = { calls: [], checkForUpdates: async () => null, downloadUpdate: async () => { updater.calls.push('download') } }
+    const updater = Object.assign(new EventEmitter(), { calls: [], checkForUpdates: async () => null, downloadUpdate: async () => { updater.calls.push('download') } })
     const r = await downloadInstallerUpdate(updater, 'win32')
     expect(r.manual).toBe(true)
     expect(updater.calls).toEqual([])
@@ -133,5 +134,40 @@ test.describe('downloadInstallerUpdate', () => {
     const anchor = html.match(/<a [^>]*id="btn-open-installer-releases"[^>]*>/)
     expect(anchor).not.toBeNull()
     expect(anchor[0]).toContain(`data-url="${RELEASES_URL}"`)
+  })
+})
+
+// The stall limit: no download-progress event for stallMs ends the download with
+// a manual result. The fake updater emits progress on a schedule.
+function progressUpdater(progressAtMs, { finishAtMs = null } = {}) {
+  const updater = new EventEmitter()
+  updater.checkForUpdates = async () => ({ isUpdateAvailable: true })
+  updater.downloadUpdate = () => new Promise((resolve) => {
+    for (const t of progressAtMs) setTimeout(() => updater.emit('download-progress', { percent: 10 }), t)
+    if (finishAtMs !== null) setTimeout(() => resolve(['x']), finishAtMs)
+  })
+  return updater
+}
+
+test.describe('downloadInstallerUpdate stall limit', () => {
+  test('no progress for stallMs: manual stalled result, listener removed', async () => {
+    const updater = progressUpdater([])
+    const r = await downloadInstallerUpdate(updater, 'win32', { stallMs: 150 })
+    expect(r).toEqual({ ok: false, manual: true, message: STALLED_MESSAGE })
+    expect(updater.listenerCount('download-progress')).toBe(0)
+  })
+
+  test('control: progress inside the window keeps a slow download alive until it finishes', async () => {
+    const updater = progressUpdater([100, 200, 300, 400], { finishAtMs: 500 })
+    const r = await downloadInstallerUpdate(updater, 'win32', { stallMs: 150 })
+    expect(r).toEqual({ ok: true })
+    expect(updater.listenerCount('download-progress')).toBe(0)
+  })
+
+  test('progress that stops part way stalls from the last event', async () => {
+    const started = Date.now()
+    const r = await downloadInstallerUpdate(progressUpdater([100, 200]), 'win32', { stallMs: 150 })
+    expect(r.message).toBe(STALLED_MESSAGE)
+    expect(Date.now() - started).toBeGreaterThanOrEqual(340)
   })
 })

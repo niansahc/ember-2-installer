@@ -76,6 +76,21 @@ test.describe('Installer update in Update All', () => {
     await expect(window.locator('#update-row-installer')).not.toHaveClass(/\bdone\b/)
   })
 
+  // The main process gives up on a download that reports 10% and goes quiet;
+  // control: the plain --demo-installer-update download finishes ("downloads the
+  // installer update and restarts").
+  test('a stalled download lands on Done with the stalled notice and the Releases link', async () => {
+    test.slow()
+    const launched = await launchOnUpdateScreen(['--demo-installer-update=stall'])
+    app = launched.app
+    const { window } = launched
+    await window.locator('#btn-run-update-all').click()
+    await expect(window.locator('.screen.active')).toHaveAttribute('id', 'screen-done', { timeout: 60000 })
+    await expect(window.locator('#done-installer-update-text')).toContainText('stopped making progress')
+    await expect(window.locator('#btn-open-installer-releases')).toBeVisible()
+    await expect(window.locator('#update-row-installer')).not.toHaveClass(/done/)
+  })
+
   test('a manual result shows its message and opens the Releases page on click', async () => {
     test.slow()
     const launched = await launchOnUpdateScreen(['--demo-installer-update=manual'])

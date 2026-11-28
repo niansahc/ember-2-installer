@@ -16,6 +16,7 @@ const TIMEOUTS = {
   pip: 60 * MINUTE,
   docker: 30 * MINUTE, // compose up --build, which may pull images
   kill: MINUTE, // taskkill, pkill
+  tailscaleServe: 10 * 1000, // serve status at Open Ember click; a hung CLI falls back to localhost
   ollamaList: 2 * MINUTE,
   ollamaPull: 60 * MINUTE,
 }
