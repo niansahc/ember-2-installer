@@ -1,17 +1,8 @@
 // No white flash: every window has the dark background, and e2e windows are parked offscreen.
 const { test, expect } = require('@playwright/test')
-const { launchApp, closeApp } = require('./helpers.cjs')
+const { launchApp, closeApp, windowPlacement } = require('./helpers.cjs')
 
-const windowState = (app) =>
-  app.evaluate(({ BrowserWindow, screen }) =>
-    BrowserWindow.getAllWindows().map((w) => {
-      const b = w.getBounds()
-      const onScreen = screen
-        .getAllDisplays()
-        .some((d) => b.x < d.bounds.x + d.bounds.width && b.x + b.width > d.bounds.x && b.y < d.bounds.y + d.bounds.height && b.y + b.height > d.bounds.y)
-      return { bg: w.getBackgroundColor(), visible: w.isVisible(), focused: w.isFocused(), onScreen }
-    })
-  )
+const windowState = windowPlacement
 
 // '#1a0a2e', '#1A0A2E' and '#1A0A2EFF' all name the same colour.
 const rgb = (hex) => hex.trim().toLowerCase().slice(0, 7)
@@ -48,6 +39,16 @@ test.describe('window background', () => {
       expect(s.onScreen).toBe(false)
       expect(s.focused).toBe(false)
     }
+  })
+
+  // A parked window moved onto a display is moved back. CI only: the move puts
+  // a real window on a display for an instant, so it never runs on a developer machine.
+  test('a parked window moved onto a display is moved back offscreen', async () => {
+    test.skip(process.env.CI !== 'true', 'shows a real window briefly; CI (xvfb) only')
+    ;({ app } = await launchApp())
+    await expect.poll(async () => (await windowState(app)).every((s) => s.visible)).toBe(true)
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setPosition(100, 100))
+    await expect.poll(async () => (await windowState(app)).every((s) => !s.onScreen), { timeout: 10000 }).toBe(true)
   })
 
   // Control for the test above: without the flag the window lands on a display,

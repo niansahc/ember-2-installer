@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, shell, screen } = require('electron')
 const path = require('path')
 const fs = require('fs')
 const { spawn, execSync } = require('child_process')
@@ -6,6 +6,7 @@ const https = require('https')
 const http = require('http')
 const os = require('os')
 const { isNewer, displayVersion, vPrefixed } = require('./lib/version')
+const { intersectsDisplay } = require('./lib/park')
 const { releaseSummary } = require('./lib/notes')
 const { buildEnvFile } = require('./lib/env')
 const { uiSourceDir, uiTargetDir, uiIndexFile, venvPython } = require('./lib/paths')
@@ -332,6 +333,36 @@ const PARK_X = -32000
 const PARK_Y = -32000
 const PARK_WINDOWS = !app.isPackaged && process.env.EMBER_E2E_PARK_WINDOWS === '1'
 
+// Under the park flag a window stays outside every display for its whole life,
+// not only at first reveal. A window found on a display is moved back; one that
+// cannot be moved back ends the process. Fullscreen is refused first because a
+// fullscreen window ignores setBounds; leave-full-screen re-checks it.
+function parkedOffscreen(win) {
+  if (win.isDestroyed()) return true
+  if (win.isFullScreen()) {
+    win.setFullScreen(false)
+    return true
+  }
+  if (win.isMaximized()) win.unmaximize()
+  const bounds = win.getBounds()
+  if (!intersectsDisplay(bounds, screen.getAllDisplays())) return true
+  win.setBounds({ x: PARK_X, y: PARK_Y, width: bounds.width, height: bounds.height })
+  return !intersectsDisplay(win.getBounds(), screen.getAllDisplays())
+}
+
+if (PARK_WINDOWS) {
+  // Covers every window, so a second window or a later move is held too.
+  app.on('browser-window-created', (_e, win) => {
+    const enforce = () => {
+      if (parkedOffscreen(win)) return
+      console.error('[park] a window is on a display and could not be moved back')
+      app.exit(1)
+    }
+    for (const ev of ['show', 'move', 'resize', 'maximize', 'unmaximize', 'restore', 'focus', 'enter-full-screen', 'leave-full-screen']) win.on(ev, enforce)
+    win.webContents.on('devtools-opened', () => win.webContents.closeDevTools())
+  })
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 820,
@@ -352,7 +383,20 @@ function createWindow() {
 
   // Shown only once the first frame can paint, so the window never opens blank.
   // A failed load shows it too, so it is never left invisible.
-  const reveal = () => (PARK_WINDOWS ? mainWindow.showInactive() : mainWindow.show())
+  // Fail closed: a parked window that overlaps a display is never shown. The
+  // process exits (a thrown error in the main process opens an error dialog,
+  // which is itself a window) and the bounds are in the log.
+  const reveal = () => {
+    if (!PARK_WINDOWS) return mainWindow.show()
+    const bounds = mainWindow.getBounds()
+    console.log(`[park] window bounds ${JSON.stringify(bounds)}`)
+    if (intersectsDisplay(bounds, screen.getAllDisplays())) {
+      console.error(`[park] window not shown: bounds ${JSON.stringify(bounds)} overlap a display`)
+      app.exit(1)
+      return
+    }
+    mainWindow.showInactive()
+  }
   mainWindow.once('ready-to-show', reveal)
   mainWindow.webContents.once('did-fail-load', reveal)
 
@@ -560,6 +604,7 @@ ipcMain.handle('save-ember-path', (_e, p) => {
 ipcMain.handle('pick-ember-folder', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     title: 'Select the ember-2 folder',
+    defaultPath: app.getPath('home'),
     properties: ['openDirectory'],
   })
   return result.canceled ? null : result.filePaths[0]
@@ -726,6 +771,7 @@ ipcMain.handle('get-recommended-models', async () => {
 ipcMain.handle('pick-vault-folder', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     title: 'Choose your Ember vault location',
+    defaultPath: app.getPath('home'),
     properties: ['openDirectory', 'createDirectory'],
   })
   return result.canceled ? null : result.filePaths[0]
@@ -770,7 +816,8 @@ ipcMain.handle('write-env', (_e, { emberPath, vault, model, vision, host }) => {
 })
 
 ipcMain.handle('set-fullscreen', (_e, { enabled }) => {
-  if (!mainWindow) return
+  // Under the park flag fullscreen would put the window on a display.
+  if (!mainWindow || PARK_WINDOWS) return
   mainWindow.setFullScreen(enabled)
 })
 

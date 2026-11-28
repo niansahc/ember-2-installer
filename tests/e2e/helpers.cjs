@@ -6,6 +6,7 @@ const { spawnSync } = require('child_process')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
+const { intersectsDisplay } = require('../../src/lib/park.js')
 
 const MAIN_PATH = path.join(__dirname, '..', '..', 'src', 'main.js')
 
@@ -167,7 +168,17 @@ async function openServeStep(window) {
   await expect(window.locator('#ts-step-serve')).toBeVisible({ timeout: 10000 })
 }
 
+// Bounds of every window and whether each overlaps a display, read in the main
+// process. The overlap test is the production predicate, not a second copy.
+async function windowPlacement(app) {
+  const { windows, displays } = await app.evaluate(({ BrowserWindow, screen }) => ({
+    windows: BrowserWindow.getAllWindows().map((w) => ({ bounds: w.getBounds(), visible: w.isVisible(), focused: w.isFocused(), bg: w.getBackgroundColor() })),
+    displays: screen.getAllDisplays().map((d) => ({ bounds: d.bounds })),
+  }))
+  return windows.map((w) => ({ ...w, onScreen: intersectsDisplay(w.bounds, displays) }))
+}
+
 module.exports = {
-  launchApp, closeApp, killTree, MAIN_PATH,
+  windowPlacement, launchApp, closeApp, killTree, MAIN_PATH,
   stubOpenExternal, openedExternal, walkToModelScreen, walkToHostScreen, openServeStep,
 }

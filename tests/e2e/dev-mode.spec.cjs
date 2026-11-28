@@ -3,7 +3,7 @@
 // Runs in demo mode.
 
 const { test, expect } = require('@playwright/test')
-const { launchApp, closeApp } = require('./helpers.cjs')
+const { launchApp, closeApp, windowPlacement } = require('./helpers.cjs')
 
 test.describe('Developer Mode', () => {
   let app, window
@@ -108,9 +108,47 @@ test.describe('Developer Mode', () => {
     await expect(window.locator('#btn-apply-dev-mode')).toHaveText('Applied')
   })
 
+  // The Matrix animation asks the main process for fullscreen. Under the park
+  // flag that request is refused and the window stays outside every display, during
+  // the animation and after it.
+  test('dev mode keeps the window outside every display', async () => {
+    test.slow()
+    await window.locator('#dev-mode-toggle').check()
+    await expect(window.locator('#matrix-overlay')).not.toHaveClass(/hidden/, { timeout: 3000 })
+    const during = await windowPlacement(app)
+    console.log('[park-test] bounds during animation', JSON.stringify(during.map((w) => w.bounds)))
+    expect(during.length).toBeGreaterThan(0)
+    for (const w of during) expect(w.onScreen).toBe(false)
+
+    await expect(window.locator('#matrix-overlay')).toHaveClass(/hidden/, { timeout: 25000 })
+    const after = await windowPlacement(app)
+    console.log('[park-test] bounds after animation', JSON.stringify(after.map((w) => w.bounds)))
+    expect(after.length).toBe(during.length)
+    for (const w of after) expect(w.onScreen).toBe(false)
+  })
+
   test('pixel ember logo is visible during Matrix animation', async () => {
     await window.locator('#dev-mode-toggle').check()
     await expect(window.locator('#matrix-overlay')).not.toHaveClass(/hidden/, { timeout: 3000 })
     await expect(window.locator('#matrix-logo')).toBeVisible()
+  })
+})
+
+// Control for 'dev mode keeps the window outside every display': an unparked
+// launch goes fullscreen onto a display, so the same assertion can fail. CI only
+// (xvfb): it shows a real window.
+test.describe('Developer Mode control', () => {
+  test('control: without the park flag dev mode puts the window on a display', async () => {
+    test.skip(process.env.CI !== 'true', 'shows a real window; CI (xvfb) only')
+    test.slow()
+    const launched = await launchApp({ visible: true })
+    try {
+      await launched.window.evaluate(() => window.ember.setFullscreen(true))
+      await expect
+        .poll(async () => (await windowPlacement(launched.app)).every((w) => w.onScreen), { timeout: 10000 })
+        .toBe(true)
+    } finally {
+      await closeApp(launched.app)
+    }
   })
 })
