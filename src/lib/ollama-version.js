@@ -31,4 +31,12 @@ function ollamaFloorRefusal(probeResult) {
   return `Ollama ${OLLAMA_MIN_VERSION} or later is required.`
 }
 
-module.exports = { OLLAMA_MIN_VERSION, parseOllamaVersion, meetsOllamaFloor, ollamaFloorRefusal }
+// Runs `pull` only when the probe shows the floor is met. Returns
+// { refused: text } without calling `pull`, else { result: await pull() }.
+async function pullBehindFloor(probeVersion, pull) {
+  const refused = ollamaFloorRefusal(await probeVersion())
+  if (refused) return { refused }
+  return { result: await pull() }
+}
+
+module.exports = { OLLAMA_MIN_VERSION, parseOllamaVersion, meetsOllamaFloor, ollamaFloorRefusal, pullBehindFloor }
