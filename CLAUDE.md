@@ -27,7 +27,7 @@ Exceptions: real diagnoses, real trade-off explanations, and grill findings wher
 
 ## What This Repo Is
 
-The Ember-2 installer. Built with Electron and electron-builder. Produces a Windows NSIS installer (built and verified). Mac DMG and Linux AppImage targets are configured in electron-builder but have not been built or verified on real hardware.
+The Ember-2 installer. Built with Electron and electron-builder. Produces a Windows NSIS installer (built and verified). The Linux AppImage builds in CI; the Mac DMG is configured but not built. Neither is verified on real hardware.
 
 The installer clones ember-2 and ember-2-ui, builds the UI, installs dependencies, sets up the vault, and configures the API key.
 
@@ -45,7 +45,7 @@ Key optimizations and features:
 
 Shipped release: v0.18.1 (2026-08-31). `package.json` `version` is 0.18.1, and `emberRelease` (the ember-2 / ember-2-ui tag the installer pins) is 0.18.1. The jump from 0.8.1 to 0.18.0 was deliberate: it aligned the installer with the ember-2 backend so all three repos share one number.
 
-275 e2e + 108 integration Playwright tests, 27 network-gate tests (`npm run test:netgate`), 613 hook tests. Builds and ships the Windows NSIS installer (primary, verified). The Linux AppImage now builds in CI; Mac DMG is configured but not built or verified. Neither Mac nor Linux is verified on real hardware.
+Playwright e2e and integration suites, network-gate tests (`npm run test:netgate`), and hook tests. Builds and ships the Windows NSIS installer (primary, verified). The Linux AppImage now builds in CI; Mac DMG is configured but not built or verified. Neither Mac nor Linux is verified on real hardware.
 
 ---
 
@@ -97,7 +97,7 @@ Vault contents — including names, conversation text, and record IDs — must n
 
 ## Tech Stack
 
-- Electron 33+
+- Electron 45
 - electron-builder
 - electron-updater (installer self-update)
 - Playwright (e2e tests)
@@ -109,6 +109,10 @@ Vault contents — including names, conversation text, and record IDs — must n
 ```bash
 # Run e2e tests
 npm run test:e2e
+
+# Run unit and integration tests
+npm run test:unit
+npm run test:integration
 
 # Build installer
 npm run build
@@ -153,13 +157,13 @@ Any test asserting an absence ships with a positive control in the same commit. 
 
 Format: `type(scope): description`. Types: feat, fix, chore, docs, refactor, test, ci. Breaking changes: append `!`. release-please reads these for changelogs and version bumps.
 
-**No Claude attribution.** Never add `Co-Authored-By: Claude` or any Claude attribution to commit messages or PR bodies. Attribution is acknowledged in `docs/BUILDING_EMBER.md`, nowhere else.
+**No Claude attribution.** Never add `Co-Authored-By: Claude` or any Claude attribution to commit messages or PR bodies. Attribution is acknowledged in `docs/BUILDING_EMBER.md` in the ember-2 repo, nowhere else.
 
 ---
 
 ## Release Process
 
-Full release process, gates, and sequence: run `/pre-release`
+Full release process, gates, and sequence: run `/pre-release` from the ember-2 repo (`.claude/commands/pre-release.md`).
 
 Release-please PRs (title format: "chore(main): release X.Y.Z") must NEVER have auto-merge enabled. These PRs require explicit human approval and manual merge only. The human decides when a release is cut. All other PR types (feat, fix, docs, test, chore non-release) may use auto-merge as normal.
 
@@ -187,7 +191,7 @@ Blocks pushes during US Eastern business hours (9am-5pm Mon-Fri). Local hook: `h
 
 ## Hooks
 
-Configured in `.claude/settings.json`, scripts in `.claude/hooks/`. PreToolUse guards on Read, Grep, Glob, Edit, Write, Bash and PowerShell: `env-guard.cjs` denies `.env` and `.env.*` in any repo (`.env.example` allowed); `vault-guard.cjs` denies any `private_vault` path and the configured vault (`PRIVATE_VAULT_PATH` from the sibling ember-2 `.env`). Both deny on an internal error (fail closed); an unparseable payload is allowed. In Bash, a heredoc body is skipped only when it is literal text (quoted delimiter, `<<'EOF'`) for an inert consumer: tee to a file, `git commit -F -`, `gh --body-file -`, or `cat` inside a git/gh message value (`git commit -m "$(cat <<'EOF' ... EOF)"`); every other body is scanned. vault-guard denies a command nested past 8 levels and says it hit the nesting limit. Both guards read commands through one parser (`parseShell`): comments, including PowerShell `<# ... #>`, are not scanned (an unterminated `<#` is scanned as code), a name split by quotes or escapes counts as the name it makes, and vault-guard follows `iex` / `Invoke-Expression` (argument, `-Command[:]`, or a literal piped in past Out-String / Tee-Object) like a nested shell. In Bash a `{` or `}` is a group operator only as a word of its own; elsewhere it is word text, and vault-guard expands braces (`{a,b}`, nested, prefix/suffix, products, `{1..3}` ranges, only when unquoted and unescaped, also in the words a `$(...)` prints) before its rules run, denying a command whose expansion passes 256 words from one word, 1024 added words in one stage, 32 expansion steps or 256 `{` in one word (a stage that only prints or tests its arguments, such as `echo`, `printf`, `test`, `[`, `mkdir`, `Test-Path`, is exempt when it is the last of its pipeline). Both guards deny a Bash or PowerShell command over 16384 characters before parsing it, and env-guard denies a brace pattern past 256 alternatives: a PreToolUse hook that times out or crashes does not block the call, so `.claude/settings.json` sets `onFailure: "block"` on both guards and no input may make them slow. PowerShell and cmd have no brace expansion. An unquoted comma ends a word in PowerShell, and `,` `;` `=` (also caret-escaped) in cmd, because both read `a,V` as two arguments; a `(` after a word of a PowerShell stage is an argument of that stage, as is a `{` block right after any `-Parameter` word, `-ScriptBlock` included (`1 | gc -Path {'V'}`; a redirection between them does not break it, a quoted `'-Path'` is not a parameter; other `{ }` blocks are command groups). Groups and parameter blocks nested past 8 levels are denied (and env-guard falls back to the raw text). In PowerShell a backtick before LF or CRLF is whitespace. Import-Csv and `ipcsv` are readers like Get-Content; Bash keeps the comma in the word; a list held in a variable is not followed. A PowerShell `<#` opens a comment only at a token start, and `cmd /c` is parsed as cmd (no `#` comments, `^` escapes, `'` is not a quote).
+Configured in `.claude/settings.json`, scripts in `.claude/hooks/`. PreToolUse guards on Read, Grep, Glob, Edit, Write, Bash and PowerShell: `env-guard.cjs` denies `.env` and `.env.*` in any repo (`.env.example` allowed); `vault-guard.cjs` denies any `private_vault` path and the configured vault (`PRIVATE_VAULT_PATH` from the sibling ember-2 `.env`). Both fail closed on an internal error. A quoted-delimiter heredoc (`<<'EOF'`) passed to an inert consumer is not scanned; every other heredoc body is. If a call is denied, do not work around it. The parser rules and limits are in `.claude/hooks/README.md`.
 
 Threat model: the guards prevent accidental exposure of `.env` and vault content by an agent. They are pattern checks on the tool call, not a sandbox, and do not defend against deliberate evasion.
 
