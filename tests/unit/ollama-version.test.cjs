@@ -1,6 +1,6 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { OLLAMA_MIN_VERSION, parseOllamaVersion, meetsOllamaFloor, ollamaFloorRefusal } = require('../../src/lib/ollama-version')
+const { OLLAMA_MIN_VERSION, parseOllamaVersion, meetsOllamaFloor, ollamaFloorRefusal, pullBehindFloor } = require('../../src/lib/ollama-version')
 
 test('the floor is 0.35.0', () => {
   assert.equal(OLLAMA_MIN_VERSION, '0.35.0')
@@ -55,4 +55,28 @@ test('pull refusal: unreadable, missing or failed probe is refused', () => {
   assert.equal(ollamaFloorRefusal({ ok: true, version: null }), msg)
   assert.equal(ollamaFloorRefusal({ ok: false, version: 'ollama version is 0.35.0' }), msg)
   assert.equal(ollamaFloorRefusal(undefined), msg)
+})
+
+// pullBehindFloor guards the embedding-model pull in run-all-updates.
+test('guarded pull: below the floor is refused and the pull never runs', async () => {
+  let pulled = 0
+  const out = await pullBehindFloor(async () => ({ ok: true, version: 'ollama version is 0.34.9' }), async () => { pulled++; return { ok: true } })
+  assert.equal(out.refused, 'Ollama 0.35.0 or later is required.')
+  assert.equal(out.result, undefined)
+  assert.equal(pulled, 0)
+})
+
+test('guarded pull: at the floor the pull runs (control for the refusal)', async () => {
+  let pulled = 0
+  const out = await pullBehindFloor(async () => ({ ok: true, version: 'ollama version is 0.35.0' }), async () => { pulled++; return { ok: true } })
+  assert.equal(out.refused, undefined)
+  assert.deepEqual(out.result, { ok: true })
+  assert.equal(pulled, 1)
+})
+
+test('guarded pull: a failed probe is refused', async () => {
+  let pulled = 0
+  const out = await pullBehindFloor(async () => ({ ok: false, version: null }), async () => { pulled++; return { ok: true } })
+  assert.equal(typeof out.refused, 'string')
+  assert.equal(pulled, 0)
 })

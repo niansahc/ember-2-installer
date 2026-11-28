@@ -19,7 +19,7 @@ const { downloadInstallerUpdate, isManualPlatform, manualResult } = require('./l
 const { API_PKILL_PATTERN, apiSpawnSpec } = require('./lib/api-launch')
 const { releaseTag, rowInstalled } = require('./lib/release-pin')
 const { releaseFromResponse } = require('./lib/github-release')
-const { OLLAMA_MIN_VERSION, meetsOllamaFloor, parseOllamaVersion, ollamaFloorRefusal } = require('./lib/ollama-version')
+const { OLLAMA_MIN_VERSION, meetsOllamaFloor, parseOllamaVersion, ollamaFloorRefusal, pullBehindFloor } = require('./lib/ollama-version')
 const { moveToTag } = require('./exec/move-to-tag')
 const { freshInstall } = require('./exec/fresh-install')
 const { uiUpdateAction, backendUpdateAction, logStays } = require('./exec/pin-action')
@@ -1147,12 +1147,18 @@ ipcMain.handle('run-all-updates', locked('An update', async (_e, { updates, host
   const ollamaModels = ollamaListResult.error === null ? ollamaListResult.stdout : ''
   if (!ollamaModels.includes('nomic-embed-text')) {
     log('Pulling embedding model (nomic-embed-text)...\n')
-    const pullOk = (await run('ollama', ['pull', 'nomic-embed-text'], { onData: log, timeout: TIMEOUTS.ollamaPull })).ok
+    // Same floor as pull-ollama-model: the pull path is what the advisory covers.
+    const pull = await pullBehindFloor(
+      () => probe(['ollama', '--version']),
+      () => run('ollama', ['pull', 'nomic-embed-text'], { onData: log, timeout: TIMEOUTS.ollamaPull })
+    )
+    if (pull.refused) log(`Warning: embedding model not pulled. ${pull.refused}\n`)
+    const pullOk = !pull.refused && pull.result.ok
     if (pullOk) {
       const verifyResult = await run('ollama', ['list'], { timeout: TIMEOUTS.ollamaList })
       const verify = verifyResult.error === null && verifyResult.stdout.includes('nomic-embed-text')
       log(verify ? 'Embedding model installed ✓\n' : 'Warning: embedding model pull completed but not found.\n')
-    } else {
+    } else if (!pull.refused) {
       log('Warning: failed to pull embedding model. Embeddings may not work.\n')
     }
   } else {
