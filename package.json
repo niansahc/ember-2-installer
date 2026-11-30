@@ -22,11 +22,19 @@
     "build:linux": "electron-builder --linux --publish never -c.directories.output=dist-linux"
   },
   "dependencies": {
-    "electron-updater": "^6.1.0"
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "@playwright/test": "^1.59.1",
     "electron": "^45.5.0",
-    "electron-builder": "^26.8.1"
+    "electron-builder": "^26.18.0"
+  },
+  "overrides": {
+    "app-builder-lib": {
+      "minimatch": "^11.0.9"
+    },
+    "@electron/universal": {
+      "minimatch": "^11.0.9"
+    }
   }
 }
