@@ -53,4 +53,4 @@ function planUndo({ platform, recorded, current }) {
   return { available: set.length > 0, remove, conflicts }
 }
 
-module.exports = { OLLAMA_SETTINGS, OFFER_MODEL, parseVramMib, isEightGb, modelQualifies, planOffer, planUndo }
+module.exports = { OLLAMA_SETTINGS, NAMES, OFFER_MODEL, parseVramMib, modelQualifies, planOffer, planUndo }

@@ -3,13 +3,12 @@
 // so demo mode and tests never touch the real environment or processes.
 
 const fs = require('fs')
-const http = require('http')
 const path = require('path')
 const { spawn } = require('child_process')
-const { OLLAMA_SETTINGS, parseVramMib, modelQualifies, planOffer, planUndo } = require('../lib/ollama-tuning')
+const { OLLAMA_SETTINGS, NAMES, OFFER_MODEL, parseVramMib, modelQualifies, planOffer, planUndo } = require('../lib/ollama-tuning')
+const { readJson } = require('./installed')
 const { TIMEOUTS } = require('./limits')
 
-const NAMES = Object.keys(OLLAMA_SETTINGS)
 const TRAY_PROCESS = 'ollama app.exe'
 const SERVER_PROCESS = 'ollama.exe'
 
@@ -18,7 +17,7 @@ const SERVER_PROCESS = 'ollama.exe'
 function createOllamaTuning({ platform, io }) {
   async function offer(model) {
     // nvidia-smi and the environment are only queried when they can matter.
-    if (platform !== 'win32') return { action: 'none' }
+    if (platform !== 'win32' || model !== OFFER_MODEL) return { action: 'none' }
     const vramMib = await io.vramMib()
     if (!modelQualifies(platform, vramMib, model)) return { action: 'none' }
     return planOffer({ platform, vramMib, model, current: await io.readEnv() })
@@ -65,16 +64,8 @@ function createOllamaTuning({ platform, io }) {
   return { offer, undoStatus, apply, undo }
 }
 
-function ollamaAnswers() {
-  return new Promise((resolve) => {
-    const req = http.get('http://127.0.0.1:11434/api/version', { timeout: 1000 }, (res) => {
-      res.resume()
-      resolve(res.statusCode === 200)
-    })
-    req.on('error', () => resolve(false))
-    req.on('timeout', () => { req.destroy(); resolve(false) })
-  })
-}
+const ollamaAnswers = () =>
+  fetch('http://127.0.0.1:11434/api/version', { signal: AbortSignal.timeout(1000) }).then((r) => r.ok, () => false)
 
 function startDetached(exe, env) {
   const child = spawn(exe, [], { detached: true, stdio: 'ignore', env })
@@ -152,12 +143,8 @@ function createSystemIo({
     },
 
     readRecord() {
-      try {
-        const { set } = JSON.parse(fs.readFileSync(recordFile, 'utf-8'))
-        return Array.isArray(set) ? set.filter((n) => NAMES.includes(n)) : []
-      } catch {
-        return []
-      }
+      const set = readJson(recordFile)?.set
+      return Array.isArray(set) ? set.filter((n) => NAMES.includes(n)) : []
     },
 
     writeRecord(names) {

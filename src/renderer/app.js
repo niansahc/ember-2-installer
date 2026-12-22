@@ -1563,7 +1563,6 @@ const OFAST_RESULTS = {
   'write-failed': 'Could not change the Ollama settings. Nothing was changed.',
   partial: 'Could not change all the Ollama settings. Run the installer again to undo.',
 }
-const OFAST_KEPT_TITLE = 'Ollama settings left as they are'
 
 // Where Continue, Not now and Keep go, and what Turn on or Remove does.
 let ofastNext = null
@@ -1592,6 +1591,12 @@ function showOllamaFast({ title, body, yes = null, no = null, action = null, nex
 const ofastConflictText = (conflicts) =>
   `This computer already has its own value, so Ember did not change it: ${conflicts.map((c) => `${c.name}=${c.value}`).join(', ')}`
 
+const showOllamaKept = (conflicts, next) =>
+  showOllamaFast({ title: 'Ollama settings left as they are', body: [ofastConflictText(conflicts)], next })
+
+const ofastResultText = (status, done) =>
+  status === 'done' ? done : OFAST_RESULTS[status] || OFAST_RESULTS['write-failed']
+
 function goToDone() {
   showScreen('screen-done')
   loadEmberVersion()
@@ -1619,13 +1624,12 @@ async function finishToDone(model) {
       no: 'Not now',
       action: async () => {
         const { status } = await window.ember.ollamaFastApply(model, state.emberPath)
-        if (status === 'done') return 'Done. Ollama restarted with the new settings.'
-        return OFAST_RESULTS[status] || OFAST_RESULTS['write-failed']
+        return ofastResultText(status, 'Done. Ollama restarted with the new settings.')
       },
       next: goToDone,
     })
   } else if (offer.action === 'conflict') {
-    showOllamaFast({ title: OFAST_KEPT_TITLE, body: [ofastConflictText(offer.conflicts)], next: goToDone })
+    showOllamaKept(offer.conflicts, goToDone)
   } else {
     goToDone()
   }
@@ -1652,7 +1656,7 @@ document.getElementById('btn-ollama-fast-undo').addEventListener('click', () => 
     const status = await window.ember.ollamaFastUndoStatus()
     if (!status.remove.length) {
       if (!status.conflicts.length) return leaveOllamaUndo()
-      showOllamaFast({ title: OFAST_KEPT_TITLE, body: [ofastConflictText(status.conflicts)], next: leaveOllamaUndo })
+      showOllamaKept(status.conflicts, leaveOllamaUndo)
       return
     }
     showOllamaFast({
@@ -1662,10 +1666,8 @@ document.getElementById('btn-ollama-fast-undo').addEventListener('click', () => 
       no: 'Keep',
       action: async () => {
         const result = await window.ember.ollamaFastUndo()
-        const text = result.status === 'done'
-          ? 'Settings removed. Ollama restarted.'
-          : OFAST_RESULTS[result.status] || OFAST_RESULTS['write-failed']
-        return result.conflicts?.length ? `${text} ${ofastConflictText(result.conflicts)}` : text
+        const text = ofastResultText(result.status, 'Settings removed. Ollama restarted.')
+        return result.conflicts.length ? `${text} ${ofastConflictText(result.conflicts)}` : text
       },
       next: leaveOllamaUndo,
     })
@@ -1676,15 +1678,12 @@ document.getElementById('btn-ofast-yes').addEventListener('click', async () => {
   const yes = document.getElementById('btn-ofast-yes')
   const no = document.getElementById('btn-ofast-no')
   const status = document.getElementById('ofast-status')
-  yes.disabled = true
-  no.disabled = true
-  status.textContent = 'Restarting Ollama...'
-  try {
+  await guardClick(yes, async () => {
+    yes.disabled = true
+    no.disabled = true
+    status.textContent = 'Restarting Ollama...'
     status.textContent = await ofastAction()
-  } catch (err) {
-    console.error('[ollama-fast] change failed:', err)
-    status.textContent = OFAST_RESULTS.partial
-  }
+  }, { errorEl: status, errorMsg: OFAST_RESULTS.partial })
   yes.classList.add('hidden')
   no.classList.add('hidden')
   document.getElementById('btn-ofast-continue').classList.remove('hidden')

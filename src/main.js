@@ -233,7 +233,7 @@ const DEMO_RAW_LOG = DEMO_MODE && process.argv.includes('--demo-raw-log')
 //     --demo-updates): Update All succeeds but its backend setup did not
 //     finish, fails with a reason or with only a stage, or is refused because
 //     another operation is running.
-const demoArg = (name) => (process.argv.find((a) => a.startsWith(`--${name}=`)) || '').split('=')[1] || null
+const demoArg = (name) => (process.argv.find((a) => a.startsWith(`--${name}=`)) || '').slice(name.length + 3) || null
 const DEMO_UNREACHABLE = process.argv.includes('--demo-unreachable')
 const DEMO_EXISTING_UPDATE = demoArg('demo-existing-update')
 const DEMO_UI_REBUILD = demoArg('demo-ui-rebuild')
@@ -2094,8 +2094,7 @@ if (DEMO_MODE) {
   //   --demo-ollama-env=NAME=value,...: user variables already set.
   //   --demo-ollama-owned=NAME,...: variables an earlier run set.
   //   --demo-ollama-fail=write|partial|restart
-  const demoList = (name) => (process.argv.find((a) => a.startsWith(`--${name}=`)) || '')
-    .slice(name.length + 3).split(',').filter(Boolean)
+  const demoList = (name) => (demoArg(name) || '').split(',').filter(Boolean)
   const demoEnv = Object.fromEntries(demoList('demo-ollama-env').map((pair) => pair.split('=')))
   const demoOllamaFail = demoArg('demo-ollama-fail')
   let demoRecord = demoList('demo-ollama-owned')
