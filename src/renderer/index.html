@@ -39,6 +39,7 @@
     <div class="welcome-footer">
       <button class="btn-link" id="btn-check-installer-update">Check for Ember updates</button>
       <span id="installer-update-status" class="hint"></span>
+      <button class="btn-link hidden" id="btn-ollama-fast-undo">Undo Ollama speed settings</button>
     </div>
   </section>
 
@@ -434,6 +435,18 @@
 
     <div class="btn-row">
       <button class="btn-primary" id="btn-agpl-acknowledge">I understand</button>
+    </div>
+  </section>
+
+  <!-- Screen — Optional Ollama speed settings: offer, undo or left as is  -->
+  <section id="screen-ollama-fast" class="screen">
+    <h2 id="ofast-title"></h2>
+    <div id="ofast-body"></div>
+    <p class="hint" id="ofast-status" role="status"></p>
+    <div class="btn-row">
+      <button class="btn-secondary hidden" id="btn-ofast-no"></button>
+      <button class="btn-primary hidden" id="btn-ofast-yes"></button>
+      <button class="btn-primary hidden" id="btn-ofast-continue">Continue</button>
     </div>
   </section>
 

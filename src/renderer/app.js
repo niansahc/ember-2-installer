@@ -1546,10 +1546,153 @@ async function runStep(step) {
 }
 
 // AGPL acknowledgment — proceed to Done screen
-document.getElementById('btn-agpl-acknowledge').addEventListener('click', () => {
+document.getElementById('btn-agpl-acknowledge').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-agpl-acknowledge')
+  btn.disabled = true
+  await finishToDone(state.model)
+  btn.disabled = false
+})
+
+// ---------------------------------------------------------------------------
+// Optional Ollama speed settings (screen-ollama-fast). Shown before the Done
+// screen when there is something to offer; the Welcome link opens the undo.
+// ---------------------------------------------------------------------------
+
+const OFAST_RESULTS = {
+  'restart-failed': 'The settings are saved, but Ollama did not restart. Quit Ollama and open it again.',
+  'write-failed': 'Could not change the Ollama settings. Nothing was changed.',
+  partial: 'Could not change all the Ollama settings. Run the installer again to undo.',
+}
+const OFAST_KEPT_TITLE = 'Ollama settings left as they are'
+
+// Where Continue, Not now and Keep go, and what Turn on or Remove does.
+let ofastNext = null
+let ofastAction = null
+
+function showOllamaFast({ title, body, yes = null, no = null, action = null, next }) {
+  ofastNext = next
+  ofastAction = action
+  document.getElementById('ofast-title').textContent = title
+  document.getElementById('ofast-body').replaceChildren(...body.map((text) => {
+    const p = document.createElement('p')
+    p.textContent = text
+    return p
+  }))
+  document.getElementById('ofast-status').textContent = ''
+  for (const [id, label] of [['btn-ofast-yes', yes], ['btn-ofast-no', no]]) {
+    const btn = document.getElementById(id)
+    btn.classList.toggle('hidden', !label)
+    btn.disabled = false
+    if (label) btn.textContent = label
+  }
+  document.getElementById('btn-ofast-continue').classList.toggle('hidden', Boolean(yes))
+  showScreen('screen-ollama-fast')
+}
+
+const ofastConflictText = (conflicts) =>
+  `This computer already has its own value, so Ember did not change it: ${conflicts.map((c) => `${c.name}=${c.value}`).join(', ')}`
+
+function goToDone() {
   showScreen('screen-done')
   loadEmberVersion()
+}
+
+// model null: main reads the installed model from .env.
+async function finishToDone(model) {
+  let offer = { action: 'none' }
+  try {
+    offer = await window.ember.ollamaFastOffer(model, state.emberPath)
+  } catch (err) {
+    console.error('[ollama-fast] offer failed:', err)
+  }
+
+  if (offer.action === 'offer') {
+    showOllamaFast({
+      title: 'Make Ember faster on your graphics card',
+      body: [
+        'Ember can run much faster if Ollama stores conversation memory in a compressed format. On graphics cards with 8 GB of memory, this lets the model fit entirely on the card.',
+        'What changes: two Ollama settings on this computer. They affect every app that uses Ollama here, not only Ember. Ollama will restart.',
+        'The trade-off: answers can differ very slightly. Most people won\'t notice.',
+        'You can undo this anytime by running the installer again.',
+      ],
+      yes: 'Turn on (recommended)',
+      no: 'Not now',
+      action: async () => {
+        const { status } = await window.ember.ollamaFastApply(model, state.emberPath)
+        if (status === 'done') return 'Done. Ollama restarted with the new settings.'
+        return OFAST_RESULTS[status] || OFAST_RESULTS['write-failed']
+      },
+      next: goToDone,
+    })
+  } else if (offer.action === 'conflict') {
+    showOllamaFast({ title: OFAST_KEPT_TITLE, body: [ofastConflictText(offer.conflicts)], next: goToDone })
+  } else {
+    goToDone()
+  }
+}
+
+async function refreshOllamaUndoLink() {
+  let available = false
+  try {
+    available = (await window.ember.ollamaFastUndoStatus()).available
+  } catch (err) {
+    console.error('[ollama-fast] undo status failed:', err)
+  }
+  document.getElementById('btn-ollama-fast-undo').classList.toggle('hidden', !available)
+}
+
+function leaveOllamaUndo() {
+  showScreen('screen-welcome')
+  refreshOllamaUndoLink()
+}
+
+document.getElementById('btn-ollama-fast-undo').addEventListener('click', () => {
+  const link = document.getElementById('btn-ollama-fast-undo')
+  guardClick(link, async () => {
+    const status = await window.ember.ollamaFastUndoStatus()
+    if (!status.remove.length) {
+      if (!status.conflicts.length) return leaveOllamaUndo()
+      showOllamaFast({ title: OFAST_KEPT_TITLE, body: [ofastConflictText(status.conflicts)], next: leaveOllamaUndo })
+      return
+    }
+    showOllamaFast({
+      title: 'Undo the Ollama speed settings',
+      body: ['Ember turned these on earlier. Removing them affects every app that uses Ollama here. Ollama will restart.'],
+      yes: 'Remove',
+      no: 'Keep',
+      action: async () => {
+        const result = await window.ember.ollamaFastUndo()
+        const text = result.status === 'done'
+          ? 'Settings removed. Ollama restarted.'
+          : OFAST_RESULTS[result.status] || OFAST_RESULTS['write-failed']
+        return result.conflicts?.length ? `${text} ${ofastConflictText(result.conflicts)}` : text
+      },
+      next: leaveOllamaUndo,
+    })
+  })
 })
+
+document.getElementById('btn-ofast-yes').addEventListener('click', async () => {
+  const yes = document.getElementById('btn-ofast-yes')
+  const no = document.getElementById('btn-ofast-no')
+  const status = document.getElementById('ofast-status')
+  yes.disabled = true
+  no.disabled = true
+  status.textContent = 'Restarting Ollama...'
+  try {
+    status.textContent = await ofastAction()
+  } catch (err) {
+    console.error('[ollama-fast] change failed:', err)
+    status.textContent = OFAST_RESULTS.partial
+  }
+  yes.classList.add('hidden')
+  no.classList.add('hidden')
+  document.getElementById('btn-ofast-continue').classList.remove('hidden')
+})
+
+for (const id of ['btn-ofast-no', 'btn-ofast-continue']) {
+  document.getElementById(id).addEventListener('click', () => ofastNext())
+}
 
 // Launch Services — runs the full launcher script (Docker, SearXNG, API, browser)
 document.getElementById('btn-launch-ember').addEventListener('click', () => {
@@ -2400,8 +2543,7 @@ document.getElementById('btn-run-update-all').addEventListener('click', () => {
         logBox.textContent += '\nAll updates applied. Starting Ember...\n'
       }
       btn.textContent = 'Done'
-      showScreen('screen-done')
-      loadEmberVersion()
+      await finishToDone(null)
     } else {
       // The reason comes from the result; each one names what failed.
       logBox.textContent += result.error
@@ -2489,6 +2631,7 @@ function preloadScreenData() {
   initOllamaModelsPath()
   checkPrerequisites()
   loadModels()
+  refreshOllamaUndoLink()
 }
 
 init()

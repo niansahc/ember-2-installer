@@ -55,4 +55,10 @@ function uiBuildEnv(baseEnv, apiKey) {
   return env
 }
 
-module.exports = { buildEnvFile, uiBuildEnv }
+// The value of `name` in .env text, or null when it is not set.
+function envValue(text, name) {
+  const line = String(text).split(/\r?\n/).find((l) => l.startsWith(`${name}=`))
+  return line ? line.slice(name.length + 1).trim() || null : null
+}
+
+module.exports = { buildEnvFile, uiBuildEnv, envValue }

@@ -19,6 +19,7 @@ const TIMEOUTS = {
   tailscaleServe: 10 * 1000, // serve status at Open Ember click; a hung CLI falls back to localhost
   ollamaList: 2 * MINUTE,
   ollamaPull: 60 * MINUTE,
+  ollamaSettings: 30 * 1000, // nvidia-smi, user environment read/write
 }
 
 // The environment for git clone and fetch: git gives up on its own when the

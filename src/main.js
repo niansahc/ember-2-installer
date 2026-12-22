@@ -8,7 +8,7 @@ const os = require('os')
 const { isNewer, displayVersion, vPrefixed } = require('./lib/version')
 const { intersectsDisplay } = require('./lib/park')
 const { releaseSummary } = require('./lib/notes')
-const { buildEnvFile } = require('./lib/env')
+const { buildEnvFile, envValue } = require('./lib/env')
 const { uiSourceDir, uiTargetDir, uiIndexFile, venvPython } = require('./lib/paths')
 const { cloneRepo, DEFAULT_BACKEND_REPO_URL } = require('./exec/clone')
 const { run } = require('./exec/run')
@@ -32,6 +32,7 @@ const { uiToPin, uiNeedsBuild, uiBuildIsPin } = require('./exec/ui-to-pin')
 const { buildAndServeUi } = require('./exec/ui-build')
 const { createExclusive } = require('./lib/exclusive')
 const { TIMEOUTS } = require('./exec/limits')
+const { createOllamaTuning, createSystemIo } = require('./exec/ollama-tuning')
 
 // The ember-2 / ember-2-ui release tag this installer clones and updates to,
 // and its version as the update rows show it.
@@ -1553,6 +1554,28 @@ ipcMain.handle('set-ollama-models-path', async (_e, modelsPath) => {
   }
 })
 
+// Optional Ollama speed settings (src/exec/ollama-tuning.js). Demo mode
+// replaces ollamaTuning and installedModel with fakes.
+let ollamaTuning = null
+const getOllamaTuning = () => (ollamaTuning ??= createOllamaTuning({
+  platform: process.platform,
+  io: createSystemIo({ run, recordFile: path.join(USER_DATA, 'ollama-tuning.json') }),
+}))
+let installedModel = (emberPath) => {
+  try {
+    return envValue(fs.readFileSync(path.join(emberPath, '.env'), 'utf-8'), 'EMBER_MODEL')
+  } catch {
+    return null
+  }
+}
+// The update path has no model selection, so it sends none and .env is read.
+const chosenModel = ({ model, emberPath } = {}) => model || installedModel(emberPath)
+
+ipcMain.handle('ollama-fast-offer', (_e, args) => getOllamaTuning().offer(chosenModel(args)))
+ipcMain.handle('ollama-fast-apply', (_e, args) => getOllamaTuning().apply(chosenModel(args)))
+ipcMain.handle('ollama-fast-undo-status', () => getOllamaTuning().undoStatus())
+ipcMain.handle('ollama-fast-undo', () => getOllamaTuning().undo())
+
 ipcMain.handle('get-platform', () => process.platform)
 
 ipcMain.handle('restart-computer', () => {
@@ -2063,6 +2086,46 @@ if (DEMO_MODE) {
     ],
     installed: ['qwen3:8b', 'qwen3:14b', 'qwen3-vl:8b'],
   }))
+
+  // Ollama speed settings, held in memory. Calls that would change the machine
+  // are recorded in globalThis.__ollamaCalls for e2e.
+  //   --demo-vram=<MiB>: the NVIDIA card's memory (default: no card).
+  //   --demo-env-model=<id>: the model .env names (default: qwen3:8b).
+  //   --demo-ollama-env=NAME=value,...: user variables already set.
+  //   --demo-ollama-owned=NAME,...: variables an earlier run set.
+  //   --demo-ollama-fail=write|partial|restart
+  const demoList = (name) => (process.argv.find((a) => a.startsWith(`--${name}=`)) || '')
+    .slice(name.length + 3).split(',').filter(Boolean)
+  const demoEnv = Object.fromEntries(demoList('demo-ollama-env').map((pair) => pair.split('=')))
+  const demoOllamaFail = demoArg('demo-ollama-fail')
+  let demoRecord = demoList('demo-ollama-owned')
+  let demoWrites = 0
+  globalThis.__ollamaCalls = []
+  installedModel = () => demoArg('demo-env-model') || 'qwen3:8b'
+  ollamaTuning = createOllamaTuning({
+    platform: 'win32',
+    io: {
+      vramMib: async () => Number(demoArg('demo-vram')) || null,
+      readEnv: async () => Object.fromEntries(
+        Object.entries(demoEnv).map(([name, user]) => [name, { user, machine: null }])
+      ),
+      writeEnv: async (name, value) => {
+        await sleep(100)
+        if (demoOllamaFail === 'write' || (demoOllamaFail === 'partial' && demoWrites++ > 0)) return false
+        globalThis.__ollamaCalls.push(`${name}=${value}`)
+        if (value === null) delete demoEnv[name]
+        else demoEnv[name] = value
+        return true
+      },
+      restart: async () => {
+        await sleep(300)
+        globalThis.__ollamaCalls.push('restart')
+        return demoOllamaFail !== 'restart'
+      },
+      readRecord: () => demoRecord,
+      writeRecord: (names) => { demoRecord = names },
+    },
+  })
 
   // Test seam (issue #12): make selected channels reject on purpose. Registered
   // last so it overrides any demo handler for the same channel.
