@@ -72,9 +72,35 @@ async function guardClick(btn, fn, { errorEl = null, errorMsg = 'Something went 
 
 document.querySelectorAll('[data-next]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    if (!btn.disabled) showScreen(btn.dataset.next)
+    if (btn.disabled) return
+    if (btn.dataset.gate === 'gpu-memory') passGpuMemoryCheck(btn)
+    else showScreen(btn.dataset.next)
   })
 })
+
+// Warns before anything is installed; it never blocks.
+let gpuMemoryCheck = null
+const readGpuMemoryWarning = () =>
+  (gpuMemoryCheck ??= window.ember.gpuMemoryWarning().catch(() => ({ state: 'unknown' })))
+
+async function passGpuMemoryCheck(btn) {
+  btn.disabled = true
+  const warning = await readGpuMemoryWarning()
+  btn.disabled = false
+  // "View updates" may have been clicked while the read was running.
+  if (!btn.closest('.screen.active')) return
+  if (!warning) return showScreen(btn.dataset.next)
+  const small = warning.state === 'small'
+  document.getElementById('gpumem-title').textContent = small
+    ? 'Your graphics card may be too small for Ember'
+    : "We couldn't check your graphics card"
+  document.getElementById('gpumem-body').textContent = small
+    ? `Ember works best with a graphics card that has at least 8 GB of memory. This one has ${warning.gb} GB. Ember will still install, but replies will be slow, and some checks Ember runs on each reply may be skipped.`
+    : 'Ember works best with a graphics card that has at least 8 GB of memory. If yours has less, or this computer has none, replies will be slow, and some checks Ember runs on each reply may be skipped.'
+  showScreen('screen-gpu-memory')
+}
+
+document.getElementById('btn-gpumem-continue').addEventListener('click', () => showScreen('screen-prereqs'))
 
 document.querySelectorAll('[data-prev]').forEach((btn) => {
   btn.addEventListener('click', () => showScreen(btn.dataset.prev))
@@ -2629,6 +2655,7 @@ function preloadScreenData() {
   initVaultPath()
   initOllamaModelsPath()
   checkPrerequisites()
+  readGpuMemoryWarning()
   loadModels()
   refreshOllamaUndoLink()
 }

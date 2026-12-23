@@ -33,6 +33,8 @@ const { buildAndServeUi } = require('./exec/ui-build')
 const { createExclusive } = require('./lib/exclusive')
 const { TIMEOUTS } = require('./exec/limits')
 const { createOllamaTuning, createSystemIo } = require('./exec/ollama-tuning')
+const { checkGpuMemory } = require('./exec/gpu-memory')
+const { gpuWarning } = require('./lib/gpu-memory')
 
 // The ember-2 / ember-2-ui release tag this installer clones and updates to,
 // and its version as the update rows show it.
@@ -1554,6 +1556,12 @@ ipcMain.handle('set-ollama-models-path', async (_e, modelsPath) => {
   }
 })
 
+// Graphics memory warning (src/exec/gpu-memory.js). Demo mode replaces the read.
+let gpuMemoryWarning = () => checkGpuMemory({
+  platform: process.platform, arch: process.arch, totalMemBytes: os.totalmem(), run,
+})
+ipcMain.handle('gpu-memory-warning', () => gpuMemoryWarning())
+
 // Optional Ollama speed settings (src/exec/ollama-tuning.js). Demo mode
 // replaces ollamaTuning and installedModel with fakes.
 let ollamaTuning = null
@@ -1659,6 +1667,13 @@ if (DEMO_MODE) {
     gpu: 'NVIDIA RTX 4090 (demo)',
     recommendation: { model: 'qwen3:8b', reason: '32 GB RAM — best overall for Ember (demo)' },
   }))
+
+  //   --demo-gpu-mib=<MiB>|none: graphics memory (default: 8192).
+  //   --demo-gpu-delay=<ms>: how long the read takes.
+  gpuMemoryWarning = async () => {
+    await sleep(Number(demoArg('demo-gpu-delay')) || 0)
+    return gpuWarning(Number(demoArg('demo-gpu-mib') || 8192)) // 'none' is NaN: could not check
+  }
 
   // Override prerequisites — all pass
   ipcMain.removeHandler('check-prerequisites')
