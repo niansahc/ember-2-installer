@@ -57,6 +57,7 @@ function recordBackendSetup(emberPath, tag) {
 }
 
 module.exports = {
+  readJson,
   installedBackendVersion,
   installedUiVersion,
   builtUiTag,

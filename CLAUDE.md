@@ -51,7 +51,7 @@ Playwright e2e and integration suites, network-gate tests (`npm run test:netgate
 
 ## Install Flow
 
-The installer walks the user through 12 screens:
+The installer walks the user through 12 screens, plus one optional one:
 
 1. **Welcome** — intro screen
 2. **Prerequisites** — detects and auto-installs dependencies (winget on Windows, Homebrew soft check on Mac, package manager on Linux)
@@ -65,6 +65,8 @@ The installer walks the user through 12 screens:
 10. **AGPL acknowledgment** — user confirms understanding of the AGPL-3.0 license
 11. **Done** — starts the API, polls until healthy, shows vault storage estimate
 12. **Update** — checks for backend, UI, and installer updates with HTML release notes
+
+**Ollama speed settings** (optional, before Done): offered on Windows with an 8 GB NVIDIA card and `qwen3:8b`. Undo is a Welcome-screen link, shown only when the installer set the values. Release only with `emberRelease` 0.19.0 or later.
 
 ---
 

@@ -1273,3 +1273,7 @@ p {
     18px 42px 0 #cc5500;
   image-rendering: pixelated;
 }
+
+#ofast-body p {
+  margin-top: 12px;
+}

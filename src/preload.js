@@ -46,6 +46,11 @@ contextBridge.exposeInMainWorld('ember', {
   openUrl: (url) => ipcRenderer.invoke('open-url', url),
   openEmber: () => ipcRenderer.invoke('open-ember'),
   getPlatform: () => ipcRenderer.invoke('get-platform'),
+
+  ollamaFastOffer: (model, emberPath) => ipcRenderer.invoke('ollama-fast-offer', { model, emberPath }),
+  ollamaFastApply: (model, emberPath) => ipcRenderer.invoke('ollama-fast-apply', { model, emberPath }),
+  ollamaFastUndoStatus: () => ipcRenderer.invoke('ollama-fast-undo-status'),
+  ollamaFastUndo: () => ipcRenderer.invoke('ollama-fast-undo'),
   restartComputer: () => ipcRenderer.invoke('restart-computer'),
 
   onInstallLog: (fn) => ipcRenderer.on('install-log', (_e, data) => fn(data)),
