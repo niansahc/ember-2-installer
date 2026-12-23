@@ -101,7 +101,6 @@ async function passGpuMemoryCheck(btn) {
 }
 
 document.getElementById('btn-gpumem-continue').addEventListener('click', () => showScreen('screen-prereqs'))
-document.getElementById('btn-gpumem-cancel').addEventListener('click', () => showScreen('screen-welcome'))
 
 document.querySelectorAll('[data-prev]').forEach((btn) => {
   btn.addEventListener('click', () => showScreen(btn.dataset.prev))

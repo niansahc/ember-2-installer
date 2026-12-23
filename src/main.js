@@ -1672,8 +1672,7 @@ if (DEMO_MODE) {
   //   --demo-gpu-delay=<ms>: how long the read takes.
   gpuMemoryWarning = async () => {
     await sleep(Number(demoArg('demo-gpu-delay')) || 0)
-    const mib = demoArg('demo-gpu-mib') || '8192'
-    return gpuWarning(mib === 'none' ? null : Number(mib))
+    return gpuWarning(Number(demoArg('demo-gpu-mib') || 8192)) // 'none' is NaN: could not check
   }
 
   // Override prerequisites — all pass
