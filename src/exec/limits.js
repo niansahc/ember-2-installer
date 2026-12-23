@@ -20,6 +20,7 @@ const TIMEOUTS = {
   ollamaList: 2 * MINUTE,
   ollamaPull: 60 * MINUTE,
   ollamaSettings: 30 * 1000, // nvidia-smi, user environment read/write
+  gpuMemory: 10 * 1000, // display adapters in the registry; a hang reads as "could not check"
 }
 
 // The environment for git clone and fetch: git gives up on its own when the

@@ -1,6 +1,8 @@
 // Decisions for the optional Ollama speed settings. Pure; the commands are in
 // src/exec/ollama-tuning.js.
 
+const { EIGHT_GB_MIN_MIB } = require('./gpu-memory')
+
 const OLLAMA_SETTINGS = Object.freeze({
   OLLAMA_KV_CACHE_TYPE: 'q8_0',
   OLLAMA_FLASH_ATTENTION: '1',
@@ -8,10 +10,8 @@ const OLLAMA_SETTINGS = Object.freeze({
 
 const NAMES = Object.keys(OLLAMA_SETTINGS)
 
-// ember-2 ADR-051 measured the gain for this model on an 8 GB card only. 8 GB
-// cards report a little under or at 8192 MiB.
+// ember-2 ADR-051 measured the gain for this model on an 8 GB card only.
 const OFFER_MODEL = 'qwen3:8b'
-const VRAM_MIN_MIB = 7600
 const VRAM_MAX_MIB = 8600
 
 // The largest card's total memory from `nvidia-smi --query-gpu=memory.total
@@ -21,7 +21,7 @@ function parseVramMib(stdout) {
   return values.length ? Math.max(...values) : null
 }
 
-const isEightGb = (mib) => Number.isFinite(mib) && mib >= VRAM_MIN_MIB && mib <= VRAM_MAX_MIB
+const isEightGb = (mib) => Number.isFinite(mib) && mib >= EIGHT_GB_MIN_MIB && mib <= VRAM_MAX_MIB
 
 const modelQualifies = (platform, vramMib, model) =>
   platform === 'win32' && isEightGb(vramMib) && model === OFFER_MODEL

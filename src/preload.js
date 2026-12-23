@@ -47,6 +47,7 @@ contextBridge.exposeInMainWorld('ember', {
   openEmber: () => ipcRenderer.invoke('open-ember'),
   getPlatform: () => ipcRenderer.invoke('get-platform'),
 
+  gpuMemoryWarning: () => ipcRenderer.invoke('gpu-memory-warning'),
   ollamaFastOffer: (model, emberPath) => ipcRenderer.invoke('ollama-fast-offer', { model, emberPath }),
   ollamaFastApply: (model, emberPath) => ipcRenderer.invoke('ollama-fast-apply', { model, emberPath }),
   ollamaFastUndoStatus: () => ipcRenderer.invoke('ollama-fast-undo-status'),

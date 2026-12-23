@@ -34,12 +34,22 @@
     </div>
 
     <div class="btn-row">
-      <button class="btn-primary" data-next="screen-prereqs">Next</button>
+      <button class="btn-primary" data-next="screen-prereqs" data-gate="gpu-memory">Next</button>
     </div>
     <div class="welcome-footer">
       <button class="btn-link" id="btn-check-installer-update">Check for Ember updates</button>
       <span id="installer-update-status" class="hint"></span>
       <button class="btn-link hidden" id="btn-ollama-fast-undo">Undo Ollama speed settings</button>
+    </div>
+  </section>
+
+  <!-- Screen — Graphics memory warning, only under 8 GB or unreadable     -->
+  <section id="screen-gpu-memory" class="screen">
+    <h2 id="gpumem-title"></h2>
+    <p id="gpumem-body"></p>
+    <div class="btn-row">
+      <button class="btn-secondary" id="btn-gpumem-cancel">Cancel</button>
+      <button class="btn-primary" id="btn-gpumem-continue">Continue</button>
     </div>
   </section>
 

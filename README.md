@@ -8,6 +8,7 @@ The Electron-based installer and setup wizard for [Ember-2](https://github.com/n
 - **Parallel prerequisite installs** — Git, Python, Node, and Ollama install concurrently; Docker last
 - **Model selection** — curated model cards with eval-based descriptions, disk sizes, and RAM requirements; hardware detection recommends a default
 - **Parallel pip + model downloads** — pip install and Ollama model pulls run concurrently
+- **Graphics memory warning** — warns, without blocking, under 8 GB of graphics memory or when the size cannot be read
 - **Optional Ollama speed settings** — on Windows with an 8 GB NVIDIA card and `qwen3:8b`, offers `OLLAMA_KV_CACHE_TYPE=q8_0` and `OLLAMA_FLASH_ATTENTION=1`; undo from the Welcome screen
 - **Shallow clones** — `--depth 1` on all git clone operations
 - **Vault setup** — user picks or creates a private vault directory
