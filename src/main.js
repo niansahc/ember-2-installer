@@ -33,7 +33,8 @@ const { buildAndServeUi } = require('./exec/ui-build')
 const { createExclusive } = require('./lib/exclusive')
 const { TIMEOUTS } = require('./exec/limits')
 const { createOllamaTuning, createSystemIo } = require('./exec/ollama-tuning')
-const { checkGpuMemory } = require('./exec/gpu-memory')
+const { createGpuReader } = require('./exec/gpu-memory')
+const { recommendModel } = require('./lib/model-recommendation')
 const { gpuWarning } = require('./lib/gpu-memory')
 
 // The ember-2 / ember-2-ui release tag this installer clones and updates to,
@@ -708,38 +709,32 @@ ipcMain.handle('scan-for-ember', () => {
   return found ? { found: true, path: found, version: installedBackendVersion(found) } : { found: false }
 })
 
-ipcMain.handle('detect-hardware', async () => {
-  const totalRamGB = Math.round(os.totalmem() / (1024 ** 3))
-
-  let gpu = 'Unknown'
-  try {
-    if (process.platform === 'win32') {
-      const out = execSync('wmic path win32_VideoController get name', { timeout: 3000 }).toString()
-      const lines = out.split('\n').map((l) => l.trim()).filter((l) => l && l !== 'Name')
-      gpu = lines[0] || 'Unknown'
-    } else if (process.platform === 'darwin') {
-      const out = execSync('system_profiler SPDisplaysDataType | grep Chipset', { timeout: 3000 }).toString()
-      gpu = out.split(':')[1]?.trim() || 'Unknown'
-    } else {
-      const out = execSync('lspci | grep -i vga', { timeout: 3000 }).toString()
-      gpu = out.split(':').pop()?.trim() || 'Unknown'
-    }
-  } catch {
-    gpu = 'Unknown'
-  }
-
-  let recommendation
-  if (totalRamGB >= 16) {
-    recommendation = { model: 'qwen3:14b', reason: `${totalRamGB} GB RAM — higher-capability dense model fits` }
-  } else if (totalRamGB >= 8) {
-    recommendation = { model: 'qwen3:8b', reason: `${totalRamGB} GB RAM — best overall for Ember` }
-  } else {
-    recommendation = { model: 'qwen3:4b', reason: `${totalRamGB} GB RAM — low-RAM Qwen 3 variant recommended` }
-  }
-
-  return { ram: totalRamGB, gpu, recommendation }
+// Demo mode replaces both reads.
+let readGpuOnce = createGpuReader({
+  platform: process.platform, arch: process.arch, totalMemBytes: os.totalmem(), run,
 })
+let systemRamGb = () => Math.round(os.totalmem() / (1024 ** 3))
 
+// The GPU name where readGpu has none (macOS and Linux).
+function otherGpuName() {
+  try {
+    if (process.platform === 'darwin') {
+      const out = execSync('system_profiler SPDisplaysDataType | grep Chipset', { timeout: 3000 }).toString()
+      return out.split(':')[1]?.trim() || 'Unknown'
+    }
+    if (process.platform === 'linux') {
+      const out = execSync('lspci | grep -i vga', { timeout: 3000 }).toString()
+      return out.split(':').pop()?.trim() || 'Unknown'
+    }
+  } catch {}
+  return 'Unknown'
+}
+
+ipcMain.handle('detect-hardware', async () => {
+  const ramGb = systemRamGb()
+  const gpu = await readGpuOnce()
+  return { ram: ramGb, gpu: gpu.name || otherGpuName(), recommendation: recommendModel({ mib: gpu.mib, ramGb }) }
+})
 
 ipcMain.handle('get-recommended-models', async () => {
   let installed = []
@@ -750,10 +745,10 @@ ipcMain.handle('get-recommended-models', async () => {
   } catch {}
 
   const recommended = [
-    { id: 'qwen3:4b', name: 'Qwen 3 4B', desc: 'Needs 5 GB RAM. Low-RAM Qwen 3 variant for older or modest hardware. Evaluated on Ember-specific prompts; competitive with qwen3:8b at lower resource requirements.', size: '~2.5 GB' },
-    { id: 'qwen3:8b', name: 'Qwen 3 8B', desc: 'Needs 8 GB RAM. Pareto winner across evaluated dimensions for Ember — strongest preference expression and memory grounding at this footprint.', size: '~4.9 GB', recommended: true },
-    { id: 'qwen3:14b', name: 'Qwen 3 14B', desc: 'Needs 16 GB RAM. Higher-capability dense Qwen 3 variant. Recommended on architecture and hardware fit; not yet evaluated on Ember-specific prompts.', size: '~9 GB' },
-    { id: 'qwen3:30b-a3b', name: 'Qwen 3 30B MoE', desc: 'Needs 24 GB RAM. Faster per-token inference than qwen3:14b at comparable quality because only 3B parameters activate per token. Largest disk footprint. Not yet evaluated on Ember-specific prompts.', size: '~18 GB' },
+    { id: 'qwen3:4b', name: 'Qwen 3 4B', desc: 'For graphics cards with less than 8 GB of memory. Low-RAM Qwen 3 variant for older or modest hardware. Evaluated on Ember-specific prompts; competitive with qwen3:8b at lower resource requirements.', size: '~2.5 GB' },
+    { id: 'qwen3:8b', name: 'Qwen 3 8B', desc: 'Needs 8 GB of graphics memory. Pareto winner across evaluated dimensions for Ember — strongest preference expression and memory grounding at this footprint.', size: '~4.9 GB', recommended: true },
+    { id: 'qwen3:14b', name: 'Qwen 3 14B', desc: 'Needs 16 GB of graphics memory. Higher-capability dense Qwen 3 variant. Recommended on architecture and hardware fit; not yet evaluated on Ember-specific prompts.', size: '~9 GB' },
+    { id: 'qwen3:30b-a3b', name: 'Qwen 3 30B MoE', desc: 'Needs 24 GB of graphics memory. Faster per-token inference than qwen3:14b at comparable quality because only 3B parameters activate per token. Largest disk footprint. Not yet evaluated on Ember-specific prompts.', size: '~18 GB' },
   ]
 
   // ember-2 issue #130: llama3.2-vision:11b uses the mllama architecture,
@@ -885,7 +880,6 @@ ipcMain.handle('setup-dev-mode', (_e, { emberPath, demoVault, testVault }) => {
     return { ok: false, error: err.message }
   }
 })
-
 
 ipcMain.handle('run-install-step', async (_e, { step, emberPath }) => {
   // build-ui is the step that touches ember-2-ui and ui/, which Update All
@@ -1556,11 +1550,8 @@ ipcMain.handle('set-ollama-models-path', async (_e, modelsPath) => {
   }
 })
 
-// Graphics memory warning (src/exec/gpu-memory.js). Demo mode replaces the read.
-let gpuMemoryWarning = () => checkGpuMemory({
-  platform: process.platform, arch: process.arch, totalMemBytes: os.totalmem(), run,
-})
-ipcMain.handle('gpu-memory-warning', () => gpuMemoryWarning())
+// Graphics memory warning (src/lib/gpu-memory.js).
+ipcMain.handle('gpu-memory-warning', async () => gpuWarning((await readGpuOnce()).mib))
 
 // Optional Ollama speed settings (src/exec/ollama-tuning.js). Demo mode
 // replaces ollamaTuning and installedModel with fakes.
@@ -1661,19 +1652,15 @@ if (DEMO_MODE) {
     return { ok: !DEMO_UI_REBUILD || (DEMO_UI_REBUILD === 'refused-once' && demoUiChecks > 1) }
   })
 
-  ipcMain.removeHandler('detect-hardware')
-  ipcMain.handle('detect-hardware', async () => ({
-    ram: 32,
-    gpu: 'NVIDIA RTX 4090 (demo)',
-    recommendation: { model: 'qwen3:8b', reason: '32 GB RAM — best overall for Ember (demo)' },
-  }))
-
   //   --demo-gpu-mib=<MiB>|none: graphics memory (default: 8192).
   //   --demo-gpu-delay=<ms>: how long the read takes.
-  gpuMemoryWarning = async () => {
+  //   --demo-ram-gb=<GB>: system RAM (default: 32).
+  readGpuOnce = async () => {
     await sleep(Number(demoArg('demo-gpu-delay')) || 0)
-    return gpuWarning(Number(demoArg('demo-gpu-mib') || 8192)) // 'none' is NaN: could not check
+    const mib = Number(demoArg('demo-gpu-mib') || 8192) // 'none' is NaN: could not check
+    return { mib: Number.isNaN(mib) ? null : mib, name: 'NVIDIA RTX 4090 (demo)' }
   }
+  systemRamGb = () => Number(demoArg('demo-ram-gb') || 32)
 
   // Override prerequisites — all pass
   ipcMain.removeHandler('check-prerequisites')
@@ -2090,10 +2077,10 @@ if (DEMO_MODE) {
   ipcMain.removeHandler('get-recommended-models')
   ipcMain.handle('get-recommended-models', async () => ({
     recommended: [
-      { id: 'qwen3:4b', name: 'Qwen 3 4B', desc: 'Needs 5 GB RAM. Low-RAM Qwen 3 variant for older or modest hardware. Evaluated on Ember-specific prompts; competitive with qwen3:8b at lower resource requirements.', size: '~2.5 GB', installed: false },
-      { id: 'qwen3:8b', name: 'Qwen 3 8B', desc: 'Needs 8 GB RAM. Pareto winner across evaluated dimensions for Ember — strongest preference expression and memory grounding at this footprint.', size: '~4.9 GB', recommended: true, installed: true },
-      { id: 'qwen3:14b', name: 'Qwen 3 14B', desc: 'Needs 16 GB RAM. Higher-capability dense Qwen 3 variant. Recommended on architecture and hardware fit; not yet evaluated on Ember-specific prompts.', size: '~9 GB', installed: true },
-      { id: 'qwen3:30b-a3b', name: 'Qwen 3 30B MoE', desc: 'Needs 24 GB RAM. Faster per-token inference than qwen3:14b at comparable quality because only 3B parameters activate per token. Largest disk footprint. Not yet evaluated on Ember-specific prompts.', size: '~18 GB', installed: false },
+      { id: 'qwen3:4b', name: 'Qwen 3 4B', desc: 'For graphics cards with less than 8 GB of memory. Low-RAM Qwen 3 variant for older or modest hardware. Evaluated on Ember-specific prompts; competitive with qwen3:8b at lower resource requirements.', size: '~2.5 GB', installed: false },
+      { id: 'qwen3:8b', name: 'Qwen 3 8B', desc: 'Needs 8 GB of graphics memory. Pareto winner across evaluated dimensions for Ember — strongest preference expression and memory grounding at this footprint.', size: '~4.9 GB', recommended: true, installed: true },
+      { id: 'qwen3:14b', name: 'Qwen 3 14B', desc: 'Needs 16 GB of graphics memory. Higher-capability dense Qwen 3 variant. Recommended on architecture and hardware fit; not yet evaluated on Ember-specific prompts.', size: '~9 GB', installed: true },
+      { id: 'qwen3:30b-a3b', name: 'Qwen 3 30B MoE', desc: 'Needs 24 GB of graphics memory. Faster per-token inference than qwen3:14b at comparable quality because only 3B parameters activate per token. Largest disk footprint. Not yet evaluated on Ember-specific prompts.', size: '~18 GB', installed: false },
     ],
     vision: [
       { id: 'qwen3-vl:8b', name: 'Qwen3 VL 8B', desc: 'Can analyze images you share', size: '~6 GB', recommended: true, installed: true },

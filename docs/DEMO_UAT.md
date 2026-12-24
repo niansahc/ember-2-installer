@@ -133,10 +133,10 @@ Screen: Model selection
 
 Actions:
   - Read the model cards. Note the recommended default is marked.
-  - Check disk size and RAM requirement on each card.
+  - Check disk size and memory requirement on each card.
   - Select a non-default model, then the default. Click "Next".
 Expected:
-  - Cards are readable: name, what it is good for, disk size, RAM need.
+  - Cards are readable: name, what it is good for, disk size, memory need.
   - One card is clearly the recommended default.
   - Selecting a card gives clear visual feedback on which is chosen.
   - Hardware-based recommendation copy reads sensibly (not "undefined GB").

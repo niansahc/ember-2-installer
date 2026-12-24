@@ -6,26 +6,35 @@ const MIB = 1024 * 1024
 // 8 GB cards report a little under or at 8192 MiB.
 const EIGHT_GB_MIN_MIB = 7600
 
-// The largest present adapter's memory in MiB, or null when none reports one.
+const sizeBytes = (a) => (typeof a.bytes === 'number' && a.bytes > 0 ? a.bytes : 0)
+
 // The registry keeps the keys of removed cards, so only `present` keys count.
-function largestAdapterMib({ present, adapters }) {
+// Largest first.
+function presentAdapters({ present, adapters }) {
   const keys = new Set(present.filter(Boolean).map((k) => k.toLowerCase()))
-  const sizes = adapters
-    .filter((a) => keys.has(a.key.toLowerCase()) && typeof a.bytes === 'number' && a.bytes > 0)
-    .map((a) => a.bytes / MIB)
-  return sizes.length ? Math.max(...sizes) : null
+  return adapters.filter((a) => keys.has(a.key.toLowerCase())).sort((a, b) => sizeBytes(b) - sizeBytes(a))
 }
+
+// The largest present adapter's memory in MiB, or null when none reports one.
+function largestAdapterMib(reading) {
+  const [first] = presentAdapters(reading)
+  return first && sizeBytes(first) ? sizeBytes(first) / MIB : null
+}
+
+// The largest present adapter's name, or the first one's when none has a size.
+const adapterName = (reading) => presentAdapters(reading)[0]?.name || null
 
 // Apple Silicon shares memory, and by default the GPU can use about two thirds.
 const unifiedGraphicsMib = (totalBytes) => (totalBytes * 2) / 3 / MIB
+
+const sizeInGb = (mib) => (mib < 1024 ? (mib / 1024).toFixed(1) : String(Math.round(mib / 1024)))
 
 // null for 8 GB or more, { state: 'small', gb } under it, { state: 'unknown' }
 // when no size was read.
 function gpuWarning(mib) {
   if (!Number.isFinite(mib) || mib <= 0) return { state: 'unknown' }
   if (mib >= EIGHT_GB_MIN_MIB) return null
-  const gb = mib / 1024
-  return { state: 'small', gb: gb < 1 ? gb.toFixed(1) : String(Math.round(gb)) }
+  return { state: 'small', gb: sizeInGb(mib) }
 }
 
-module.exports = { EIGHT_GB_MIN_MIB, largestAdapterMib, unifiedGraphicsMib, gpuWarning }
+module.exports = { EIGHT_GB_MIN_MIB, largestAdapterMib, adapterName, sizeInGb, unifiedGraphicsMib, gpuWarning }
