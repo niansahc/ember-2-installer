@@ -35,6 +35,7 @@ const { TIMEOUTS } = require('./exec/limits')
 const { createOllamaTuning, createSystemIo } = require('./exec/ollama-tuning')
 const { createGpuReader } = require('./exec/gpu-memory')
 const { recommendModel } = require('./lib/model-recommendation')
+const { RECOMMENDED_MODELS } = require('./lib/model-catalog')
 const { gpuWarning } = require('./lib/gpu-memory')
 
 // The ember-2 / ember-2-ui release tag this installer clones and updates to,
@@ -744,13 +745,6 @@ ipcMain.handle('get-recommended-models', async () => {
     installed = lines.map((l) => l.split(/\s+/)[0]).filter(Boolean)
   } catch {}
 
-  const recommended = [
-    { id: 'qwen3:4b', name: 'Qwen 3 4B', desc: 'For graphics cards with less than 8 GB of memory. Low-RAM Qwen 3 variant for older or modest hardware. Evaluated on Ember-specific prompts; competitive with qwen3:8b at lower resource requirements.', size: '~2.5 GB' },
-    { id: 'qwen3:8b', name: 'Qwen 3 8B', desc: 'Needs 8 GB of graphics memory. Pareto winner across evaluated dimensions for Ember — strongest preference expression and memory grounding at this footprint.', size: '~4.9 GB', recommended: true },
-    { id: 'qwen3:14b', name: 'Qwen 3 14B', desc: 'Needs 16 GB of graphics memory. Higher-capability dense Qwen 3 variant. Recommended on architecture and hardware fit; not yet evaluated on Ember-specific prompts.', size: '~9 GB' },
-    { id: 'qwen3:30b-a3b', name: 'Qwen 3 30B MoE', desc: 'Needs 24 GB of graphics memory. Faster per-token inference than qwen3:14b at comparable quality because only 3B parameters activate per token. Largest disk footprint. Not yet evaluated on Ember-specific prompts.', size: '~18 GB' },
-  ]
-
   // ember-2 issue #130: llama3.2-vision:11b uses the mllama architecture,
   // which Ollama's engine dropped at v0.30.0 (llama.cpp never supported it
   // upstream). It pulls and appears in `ollama list` but fails at load with
@@ -764,7 +758,7 @@ ipcMain.handle('get-recommended-models', async () => {
   ]
 
   return {
-    recommended: recommended.map((m) => ({ ...m, installed: installed.includes(m.id) })),
+    recommended: RECOMMENDED_MODELS.map((m) => ({ ...m, installed: installed.includes(m.id) })),
     vision: visionModels.map((m) => ({ ...m, installed: installed.includes(m.id) })),
     installed,
   }
@@ -2076,12 +2070,7 @@ if (DEMO_MODE) {
 
   ipcMain.removeHandler('get-recommended-models')
   ipcMain.handle('get-recommended-models', async () => ({
-    recommended: [
-      { id: 'qwen3:4b', name: 'Qwen 3 4B', desc: 'For graphics cards with less than 8 GB of memory. Low-RAM Qwen 3 variant for older or modest hardware. Evaluated on Ember-specific prompts; competitive with qwen3:8b at lower resource requirements.', size: '~2.5 GB', installed: false },
-      { id: 'qwen3:8b', name: 'Qwen 3 8B', desc: 'Needs 8 GB of graphics memory. Pareto winner across evaluated dimensions for Ember — strongest preference expression and memory grounding at this footprint.', size: '~4.9 GB', recommended: true, installed: true },
-      { id: 'qwen3:14b', name: 'Qwen 3 14B', desc: 'Needs 16 GB of graphics memory. Higher-capability dense Qwen 3 variant. Recommended on architecture and hardware fit; not yet evaluated on Ember-specific prompts.', size: '~9 GB', installed: true },
-      { id: 'qwen3:30b-a3b', name: 'Qwen 3 30B MoE', desc: 'Needs 24 GB of graphics memory. Faster per-token inference than qwen3:14b at comparable quality because only 3B parameters activate per token. Largest disk footprint. Not yet evaluated on Ember-specific prompts.', size: '~18 GB', installed: false },
-    ],
+    recommended: RECOMMENDED_MODELS.map((m) => ({ ...m, installed: ['qwen3:8b', 'qwen3:14b'].includes(m.id) })),
     vision: [
       { id: 'qwen3-vl:8b', name: 'Qwen3 VL 8B', desc: 'Can analyze images you share', size: '~6 GB', recommended: true, installed: true },
       { id: 'qwen3-vl:2b', name: 'Qwen3 VL 2B', desc: 'Smaller and faster. Lower accuracy on dense text and charts.', size: '~2 GB', installed: false },

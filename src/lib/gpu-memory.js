@@ -29,12 +29,14 @@ const unifiedGraphicsMib = (totalBytes) => (totalBytes * 2) / 3 / MIB
 
 const sizeInGb = (mib) => (mib < 1024 ? (mib / 1024).toFixed(1) : String(Math.round(mib / 1024)))
 
+const isUnread = (mib) => !Number.isFinite(mib) || mib <= 0
+
 // null for 8 GB or more, { state: 'small', gb } under it, { state: 'unknown' }
 // when no size was read.
 function gpuWarning(mib) {
-  if (!Number.isFinite(mib) || mib <= 0) return { state: 'unknown' }
+  if (isUnread(mib)) return { state: 'unknown' }
   if (mib >= EIGHT_GB_MIN_MIB) return null
   return { state: 'small', gb: sizeInGb(mib) }
 }
 
-module.exports = { EIGHT_GB_MIN_MIB, largestAdapterMib, adapterName, sizeInGb, unifiedGraphicsMib, gpuWarning }
+module.exports = { EIGHT_GB_MIN_MIB, isUnread, largestAdapterMib, adapterName, sizeInGb, unifiedGraphicsMib, gpuWarning }

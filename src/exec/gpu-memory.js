@@ -9,7 +9,7 @@ const DISPLAY_CLASS = '{4d36e968-e325-11ce-bfc1-08002be10318}'
 const WINDOWS_SCRIPT = [
   `$ErrorActionPreference='Stop'`,
   `$present=@(Get-PnpDevice -Class Display -PresentOnly | ForEach-Object { (Get-ItemProperty -LiteralPath ('HKLM:\\SYSTEM\\CurrentControlSet\\Enum\\' + $_.InstanceId)).Driver })`,
-  `$adapters=@(Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\${DISPLAY_CLASS}' -ErrorAction SilentlyContinue | Where-Object PSChildName -match '^\\d{4}$' | ForEach-Object { @{key='${DISPLAY_CLASS}\\' + $_.PSChildName; bytes=(Get-ItemProperty $_.PSPath).'HardwareInformation.qwMemorySize'; name=(Get-ItemProperty $_.PSPath).DriverDesc} })`,
+  `$adapters=@(Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\${DISPLAY_CLASS}' -ErrorAction SilentlyContinue | Where-Object PSChildName -match '^\\d{4}$' | ForEach-Object { $p=Get-ItemProperty $_.PSPath; @{key='${DISPLAY_CLASS}\\' + $_.PSChildName; bytes=$p.'HardwareInformation.qwMemorySize'; name=$p.DriverDesc} })`,
   `@{present=$present; adapters=$adapters} | ConvertTo-Json -Compress -Depth 3`,
 ].join('; ')
 

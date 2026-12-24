@@ -143,8 +143,10 @@ async function stubOpenExternal(app) {
 const openedExternal = (app) => app.evaluate(() => globalThis.__openedExternal)
 
 // Welcome -> prereqs -> clone -> vault -> model selection (demo mode).
-async function walkToModelScreen(window) {
+// `warned`: the graphics memory warning comes up first.
+async function walkToModelScreen(window, { warned = false } = {}) {
   await window.locator('button[data-next="screen-prereqs"]').click()
+  if (warned) await window.locator('#btn-gpumem-continue').click()
   await expect(window.locator('#btn-prereqs-next')).toBeEnabled({ timeout: 5000 })
   await window.locator('#btn-prereqs-next').click()
   await window.locator('#btn-install-ember').click()

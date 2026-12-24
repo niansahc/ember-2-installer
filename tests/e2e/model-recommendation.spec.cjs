@@ -15,16 +15,7 @@ test.describe('model recommendation', () => {
   // Under 8 GB and unreadable stop at the warning screen first.
   async function openModels(extraArgs, { warned = false } = {}) {
     ;({ app, window } = await launchApp({ extraArgs }))
-    if (warned) {
-      await window.locator('#screen-welcome button[data-next="screen-prereqs"]').click()
-      await window.locator('#btn-gpumem-continue').click()
-      await window.locator('#btn-prereqs-next').click({ timeout: 5000 })
-      await window.locator('#btn-install-ember').click()
-      await expect(window.locator('.screen.active')).toHaveAttribute('id', 'screen-vault', { timeout: 10000 })
-      await window.locator('button[data-next="screen-model"]').click()
-    } else {
-      await walkToModelScreen(window)
-    }
+    await walkToModelScreen(window, { warned })
   }
 
   const line = () => window.locator('#hw-recommendation')
