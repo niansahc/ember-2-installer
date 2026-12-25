@@ -4,24 +4,28 @@ This doc explains why the installer recommends the curated model set surfaced on
 
 ## Curated lineup
 
-| Model | Disk | Min RAM | Role | Eval status on Ember |
+| Model | Disk | Min graphics memory | Role | Eval status on Ember |
 |---|---|---|---|---|
-| `qwen3:4b` | ~2.5 GB | ~5 GB | Low-RAM floor | **Evaluated 2026-05-15.** Two-run comparison vs `qwen3:8b`: overall scores competitive (within run-to-run noise), latency consistently lower. See "qwen3:4b results" below. |
+| `qwen3:4b` | ~2.5 GB | under 8 GB | Low-memory floor | **Evaluated 2026-05-15.** Two-run comparison vs `qwen3:8b`: overall scores competitive (within run-to-run noise), latency consistently lower. See "qwen3:4b results" below. |
 | `qwen3:8b` | ~4.9 GB | ~8 GB | **Recommended default** | **Evaluated.** Pareto winner across measured dimensions. See "qwen3:8b results" below. |
 | `qwen3:14b` | ~9 GB | ~16 GB | Higher-capability dense | **Not yet evaluated.** Included on architecture and hardware-fit grounds. |
-| `qwen3:30b-a3b` | ~18 GB | ~24 GB | Opt-in MoE for high-RAM systems | **Not yet evaluated.** Included on architecture and hardware-fit grounds. |
+| `qwen3:30b-a3b` | ~18 GB | ~24 GB | Opt-in MoE for large graphics cards | **Not yet evaluated.** Included on architecture and hardware-fit grounds. |
 
-The hardware-detect handler picks one model per RAM tier as the auto-recommendation. `qwen3:30b-a3b` is intentionally never auto-recommended — it ships as an opt-in card for users who know they want MoE inference and have 24+ GB of RAM available.
+The hardware-detect handler picks one model per graphics memory tier as the auto-recommendation. `qwen3:30b-a3b` is intentionally never auto-recommended — it ships as an opt-in card for users who know they want MoE inference and have 24+ GB of graphics memory available.
 
 **Note on `qwen3:4b`:** evaluated on Ember-specific prompts across two runs on 2026-05-15. Competitive with `qwen3:8b` at lower resource requirements, ~23-26s faster per question on this hardware. Margin between models is within eval noise; `qwen3:8b` retains the **Recommended default** designation. See "qwen3:4b results" below for the underlying data.
 
 ## Hardware ladder
 
 ```
-ram >= 16 GB  →  qwen3:14b
-ram >= 8  GB  →  qwen3:8b
-ram <  8  GB  →  qwen3:4b
+graphics memory >= 15200 MiB (16 GB)  →  qwen3:14b
+graphics memory >= 7600 MiB (8 GB)    →  qwen3:8b
+graphics memory <  7600 MiB           →  qwen3:4b
+could not check, system RAM >= 8 GB   →  qwen3:8b
+could not check, system RAM <  8 GB   →  qwen3:4b
 ```
+
+Only `qwen3:8b` on an 8 GB card has been measured (ember-2 ADR-051). The other tiers are estimates.
 
 ## qwen3:8b results
 
@@ -53,7 +57,7 @@ Evaluated 2026-05-15 against Ember's 18-question battery, with `claude-sonnet-4-
 
 - **`qwen3:4b` over `mistral:7b` (previous floor):** smaller disk and RAM footprint, same Qwen 3 architecture as the recommended default — keeps the curated set within one model family for easier prompt-engineering coverage.
 - **`qwen3:14b` over `qwen2.5:14b` (previous higher-capability):** newer Qwen 3 generation; same architecture family as the rest of the lineup; the previous Qwen 2.5 14B card is being retired in favor of the same-tier Qwen 3 variant.
-- **`qwen3:30b-a3b` added as an opt-in:** MoE variant exposes faster per-token inference for users with 24+ GB RAM. Card description leads with the RAM floor because the "3B active parameters" framing intuitively reads as a low-RAM model — it is not, since MoE keeps the full expert set resident in memory.
+- **`qwen3:30b-a3b` added as an opt-in:** MoE variant exposes faster per-token inference for users with 24+ GB of graphics memory. Card description leads with the memory floor because the "3B active parameters" framing intuitively reads as a low-RAM model — it is not, since MoE keeps the full expert set resident in memory.
 - **`gemma3:12b`, `phi4:14b` removed:** the previous lineup mixed three architecture families (Qwen, Gemma, Phi). The curated list now stays inside the Qwen 3 family for consistency. Users can still pull other models manually from Ollama and select them in the in-app Settings screen.
 
 ## Vision

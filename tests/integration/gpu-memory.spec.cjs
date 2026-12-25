@@ -2,7 +2,10 @@
 // registry.
 
 const { test, expect } = require('@playwright/test')
-const { readGpuMib, checkGpuMemory } = require('../../src/exec/gpu-memory')
+const { readGpu, createGpuReader } = require('../../src/exec/gpu-memory')
+const { gpuWarning } = require('../../src/lib/gpu-memory')
+
+const checkGpuMemory = async (machine) => gpuWarning((await readGpu(machine)).mib)
 
 const GIB = 1024 ** 3
 const KEY = '{4d36e968-e325-11ce-bfc1-08002be10318}\\0000'
@@ -21,7 +24,7 @@ const reading = (bytes) => ({ ok: true, stdout: JSON.stringify({ present: [KEY],
 test.describe('graphics memory read', () => {
   test('Windows reads the 64-bit registry value of present adapters, with a time limit', async () => {
     const { calls, machine } = windows(reading(12 * GIB))
-    expect(await readGpuMib(machine)).toBe(12288)
+    expect((await readGpu(machine)).mib).toBe(12288)
     expect(calls).toHaveLength(1)
     expect(calls[0].command).toBe('powershell.exe')
     expect(calls[0].script).toContain('HardwareInformation.qwMemorySize')
@@ -46,5 +49,34 @@ test.describe('graphics memory read', () => {
     expect(await checkGpuMemory({ platform: 'darwin', arch: 'arm64', totalMemBytes, run })).toEqual({ state: 'small', gb: '5' })
     expect(await checkGpuMemory({ platform: 'darwin', arch: 'x64', totalMemBytes, run })).toEqual({ state: 'unknown' })
     expect(await checkGpuMemory({ platform: 'linux', arch: 'x64', totalMemBytes, run })).toEqual({ state: 'unknown' })
+  })
+})
+
+const ADAPTERS = [
+  { key: KEY, name: 'Small iGPU', bytes: 1 * GIB },
+  { key: KEY.replace('0000', '0001'), name: 'Big card', bytes: 12 * GIB },
+]
+const listing = (present, adapters = ADAPTERS) => ({ ok: true, stdout: JSON.stringify({ present, adapters }) })
+
+test.describe('graphics adapter name and the shared read', () => {
+  test('the name is the largest present adapter', async () => {
+    const both = ADAPTERS.map((a) => a.key)
+    expect(await readGpu(windows(listing(both)).machine)).toEqual({ mib: 12288, name: 'Big card' })
+    expect(await readGpu(windows(listing([KEY])).machine)).toEqual({ mib: 1024, name: 'Small iGPU' })
+  })
+
+  test('with no size the name is kept', async () => {
+    const sizeless = [{ key: KEY, name: 'Intel UHD', bytes: null }]
+    expect(await readGpu(windows(listing([KEY], sizeless)).machine)).toEqual({ mib: null, name: 'Intel UHD' })
+  })
+
+  test('one reader runs one command for every request', async () => {
+    const { calls, machine } = windows(reading(8 * GIB))
+    const read = createGpuReader(machine)
+    await Promise.all([read(), read()])
+    await read()
+    expect(calls).toHaveLength(1)
+    await createGpuReader(machine)()
+    expect(calls).toHaveLength(2)
   })
 })

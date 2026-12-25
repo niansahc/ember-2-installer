@@ -702,17 +702,19 @@ async function loadModels() {
   loadHardwareInfo()
 }
 
+// null until the hardware is read; the catalog's own flag is shown until then.
+let recommendedModel = null
+
 async function loadHardwareInfo() {
   try {
     const hw = await window.ember.detectHardware()
     document.getElementById('hw-ram').textContent = `RAM: ${hw.ram} GB`
     document.getElementById('hw-gpu').textContent = hw.gpu !== 'Unknown' ? `GPU: ${hw.gpu}` : ''
     document.getElementById('hw-recommendation').textContent =
-      `Recommended: ${hw.recommendation.model} — ${hw.recommendation.reason}`
-    if (state.model === 'qwen3:8b') {
-      state.model = hw.recommendation.model
-      renderModelCards()
-    }
+      `Recommended: ${hw.recommendation.model} (${hw.recommendation.reason})`
+    recommendedModel = hw.recommendation.model
+    if (state.model === 'qwen3:8b') state.model = recommendedModel
+    renderModelCards()
   } catch {
     document.getElementById('hw-ram').textContent = ''
   }
@@ -767,7 +769,8 @@ function renderModelCards() {
   container.innerHTML = ''
 
   for (const m of modelData.recommended) {
-    const card = buildModelCard(m, { selected: m.id === state.model, showRecommendedBadge: true })
+    const recommended = recommendedModel ? m.id === recommendedModel : m.recommended
+    const card = buildModelCard({ ...m, recommended }, { selected: m.id === state.model, showRecommendedBadge: true })
     card.addEventListener('click', () => selectModel(m.id, container))
     container.appendChild(card)
   }

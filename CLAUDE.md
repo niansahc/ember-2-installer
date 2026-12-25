@@ -57,7 +57,7 @@ The installer walks the user through 12 screens, plus two optional ones:
 2. **Prerequisites** — detects and auto-installs dependencies (winget on Windows, Homebrew soft check on Mac, package manager on Linux)
 3. **Install location** — user picks where to install Ember-2, with detection of existing installations
 4. **Vault setup** — user picks or creates a private vault directory
-5. **Model selection** — curated model cards with eval-based descriptions, disk sizes, and RAM requirements
+5. **Model selection** — curated model cards with eval-based descriptions, disk sizes, and memory requirements
 6. **Vision model** — optional vision model toggle and selection
 7. **Host configuration** — local-only or Tailscale for multi-device access
 8. **Summary** — review all choices before installing
